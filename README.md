@@ -127,7 +127,7 @@ This section provides an overview of the session and tools required to interact 
 
 ### Message Stream
 
-This section shows all incoming and outgoing messages of the session. You can filter by `Heartbeat` , `In-coming` and `Out-going` messages.
+This section shows all incoming and outgoing messages of the session. You can filter by `Heartbeat` , `In-coming` and `Out-going` messages. While `Scroll lock` is checked, the stream follows the newest message. Uncheck it to stay at the message you are reading.
 
 You can select a message to get a preview of it. You can also select two messages (by selecting while pressing `Ctrl`) and click `View Diff` to compare the selected two messages in the message stream.
 

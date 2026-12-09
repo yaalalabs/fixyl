@@ -8,7 +8,7 @@ import { transformDate } from 'src/utils/utils';
 import { Subscription } from 'rxjs';
 import { IntraTabCommunicator, FixCommMsg } from '../../../../common/IntraTabCommunicator';
 import { MessageDiffViewer } from './MessageDiffViewer';
-import { ColDef, GridApi } from 'ag-grid-community';
+import { ColDef, GridApi, IRowNode } from 'ag-grid-community';
 import { AgGridReact } from "ag-grid-react";
 
 const getIntlMessage = (msg: string) => {
@@ -41,6 +41,9 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
   private sessionSub?: Subscription;
   private ref: any = React.createRef();
   private resizeObserver: any;
+  private followEndTimer?: any;
+  private arrivals = 0;
+  private displayedRows = 0;
 
   constructor(props: any) {
     super(props);
@@ -100,19 +103,62 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
     this.sessionSub = this.props.session.getFixEventObservable().subscribe(event => {
       const data = this.getDataFromEvent(event)
       if (data) {
-
-        const addedRow = this.gridApi?.applyTransaction({
+        this.gridApi?.applyTransaction({
           add: [data]
         })
-
-        if (this.state.scrollLocked) {
-          setTimeout(() => {
-            addedRow?.add[0].rowIndex && this.gridApi?.ensureIndexVisible(addedRow?.add[0].rowIndex, 'bottom');
-          }, 0)
-        }
-
       }
     })
+  }
+
+  /**
+   * Keeps the newest message in view while "Scroll lock" is on. It follows the newest displayed
+   * row rather than the row that was just added: a row hidden by a filter has no position, and
+   * rows added while the pane was not on screen could not be scrolled to at that time.
+   */
+  private followEnd = () => {
+    if (!this.state.scrollLocked || this.followEndTimer) {
+      return;
+    }
+
+    // Deferred so that a burst of messages scrolls once, after the grid has positioned the rows.
+    this.followEndTimer = setTimeout(() => {
+      this.followEndTimer = undefined;
+      const api = this.gridApi;
+      const lastIndex = (api?.getDisplayedRowCount() ?? 0) - 1;
+      if (!api || !this.state.scrollLocked || lastIndex < 0) {
+        return;
+      }
+
+      if (!api.getColumnState().some(column => !!column.sort)) {
+        // In the order of arrival the newest message is the last row.
+        api.ensureIndexVisible(lastIndex, 'bottom');
+        return;
+      }
+
+      // Sorted by a column, the newest message can be anywhere: at the top when the time descends.
+      let newest = undefined as IRowNode | undefined;
+      api.forEachNodeAfterFilterAndSort(node => {
+        if (!newest || node.data.arrival > newest.data.arrival) {
+          newest = node;
+        }
+      });
+      if (newest) {
+        api.ensureNodeVisible(newest);
+      }
+    }, 0);
+  }
+
+  /**
+   * The grid reports every refresh of its rows, also one that shows the same rows again. Only a
+   * change of the rows on display moves the view: a message that a filter hides, or a refresh
+   * without new rows, leaves it where the user has scrolled to.
+   */
+  private onModelUpdated = () => {
+    const displayedRows = this.gridApi?.getDisplayedRowCount() ?? 0;
+    if (displayedRows !== this.displayedRows) {
+      this.displayedRows = displayedRows;
+      this.followEnd();
+    }
   }
 
   private getDataFromEvent(event: any) {
@@ -123,7 +169,9 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
       return {
         direction: data.direction, message: data.msg.name,
         length: data.length, time: data.timestamp, msg: data.msg,
-        rawMsg: data.fixMsg, sequence: data.sequence, id
+        rawMsg: data.fixMsg, sequence: data.sequence, id,
+        // Counts the rows as they come in. Timestamps do not tell the order: they repeat.
+        arrival: this.arrivals++
       }
 
     }
@@ -140,6 +188,7 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
   componentWillUnmount() {
     this.sessionSub?.unsubscribe();
     this.resizeObserver?.disconnect();
+    clearTimeout(this.followEndTimer);
   }
 
   private onResizeObserver() {
@@ -155,6 +204,11 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
         this.setState({ minimizedMode: true });
       } else {
         this.setState({ minimizedMode: false });
+      }
+
+      if (width > 0) {
+        // The pane is back on screen (its tab was selected again) or was resized.
+        this.followEnd();
       }
     });
 
@@ -243,7 +297,7 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
   }
 
   private onScrollLockChanged = (e: any) => {
-    this.setState({ scrollLocked: e.target.checked })
+    this.setState({ scrollLocked: e.target.checked }, this.followEnd)
   }
 
   private onClear = () => {
@@ -343,6 +397,8 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
         <div className="ag-theme-alpine message-table" >
           <AgGridReact
             onGridReady={this.onGridReady}
+            onModelUpdated={this.onModelUpdated}
+            onSortChanged={this.followEnd}
             rowData={this.state.rowData}
             suppressMenuHide={false}
             animateRows

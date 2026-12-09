@@ -19,6 +19,8 @@ export interface BaseProfile {
     autoLoginMsg?: any;
     sequenceResetRequestEnabled?: boolean;
     resendRequestEnabled?: boolean;
+    /** Send a TestRequest when the counterparty stays silent. Absent means enabled. */
+    testRequestEnabled?: boolean;
     sessionParams?: any;
 }
 

@@ -177,7 +177,7 @@
         color: var(--text-color);
 
         &:hover {
-            background-color: var(--accent-2-hover);
+            background-color: var(--panel-hover);
         }
     }
 
@@ -223,24 +223,24 @@
         color: var(--text-color);
 
         &:hover {
-            background-color: var(--accent-2-hover);
+            background-color: var(--panel-hover);
         }
     }
 
     .ant-select-item-option-active:not(.ant-select-item-option-disabled) {
-        background-color: var(--accent-2-hover);
+        background-color: var(--panel-hover);
     }
 }
 
 .ant-select-item-empty,
 .ant-select-dropdown-empty .ant-empty-description,
 .ant-empty .ant-empty-description {
-    color: var(--text-color-accent-2);
+    color: var(--empty-color);
 }
 
 .ant-empty-img-simple-ellipse,
 .ant-empty-img-simple-path {
-    fill: var(--text-color-accent-2);
+    fill: var(--empty-color);
 }
 
 .ant-empty-img-simple-g {
@@ -248,7 +248,7 @@
 }
 
 .ant-select-item-option-selected:not(.ant-select-item-option-disabled) {
-    background-color: var(--accent-2-text);
+    background-color: var(--panel-selected);
     color: var(--text-color);
 }
 

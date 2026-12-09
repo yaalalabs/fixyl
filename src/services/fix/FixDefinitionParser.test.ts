@@ -81,3 +81,77 @@ describe('message-level header fields on decode', () => {
         expect(parser.decodeFixMessage(wire)!.headerOverrides).toBeUndefined();
     });
 });
+
+describe('whole message decoding', () => {
+    let parser: FixDefinitionParser;
+    const wireOf = (...fields: string[]) => fields.join(SOH) + SOH;
+
+    beforeAll(async () => {
+        parser = await createTestParser();
+    });
+
+    it('returns header, body and trailer of an encoded message', () => {
+        const msg = parser.getMessageDef('NewOrderSingle')!.clone();
+        const wire = parser.encodeToFix(msg, { ClOrdID: 'C1', Instrument: { Symbol: 'ABC' }, Side: '1', OrdType: '2' }, HEADER, undefined,
+            { OnBehalfOfCompID: 'OBO' });
+
+        const whole = parser.decodeWholeMessage(wire)!;
+        expect(whole.Header).toEqual({
+            BeginString: 'FIX.4.4', BodyLength: tagValue(wire, '9')[0], MsgType: 'D', MsgSeqNum: '7', SendingTime: HEADER.time,
+            SenderCompID: 'SENDER', TargetCompID: 'TARGET', OnBehalfOfCompID: 'OBO',
+        });
+        expect(whole.Body).toEqual(parser.decodeFixMessage(wire)!.msg.getValue());
+        expect(whole.Trailer).toEqual({ CheckSum: tagValue(wire, '10')[0] });
+        expect(whole.Unknown).toBeUndefined();
+        // The sections come in wire order, which is the order the diff shows them in.
+        expect(Object.keys(whole)).toEqual(['Header', 'Body', 'Trailer']);
+    });
+
+    it('names the fields with their tag numbers on request', () => {
+        const wire = wireOf('8=FIX.4.4', '9=5', '35=D', '34=7', '49=SENDER', '56=TARGET', '11=C1', '55=ABC', '453=1', '448=P1', '10=000');
+
+        expect(parser.decodeWholeMessage(wire, true)).toEqual({
+            Header: { 'BeginString[8]': 'FIX.4.4', 'BodyLength[9]': '5', 'MsgType[35]': 'D', 'MsgSeqNum[34]': '7', 'SenderCompID[49]': 'SENDER', 'TargetCompID[56]': 'TARGET' },
+            Body: { 'ClOrdID[11]': 'C1', 'Symbol[55]': 'ABC', 'NoPartyIDs[453]': [{ 'PartyID[448]': 'P1' }] },
+            Trailer: { 'CheckSum[10]': '000' },
+        });
+    });
+
+    it('keeps repeating groups in the header and at the end of the body', () => {
+        const wire = wireOf('8=FIX.4.4', '9=5', '35=D', '34=7', '627=2', '628=HOP1', '629=20260908-10:00:00', '628=HOP2',
+            '11=C1', '453=2', '448=P1', '452=1', '448=P2', '452=3', '10=000');
+
+        const whole = parser.decodeWholeMessage(wire)!;
+        expect(whole.Header.NoHops).toEqual([{ HopCompID: 'HOP1', HopSendingTime: '20260908-10:00:00' }, { HopCompID: 'HOP2' }]);
+        expect(whole.Body).toEqual({ ClOrdID: 'C1', NoPartyIDs: [{ PartyID: 'P1', PartyRole: '1' }, { PartyID: 'P2', PartyRole: '3' }] });
+    });
+
+    it('lists the fields that the dictionary does not define for the message', () => {
+        // 9001 is in no dictionary, 150 (ExecType) is defined but not part of a NewOrderSingle.
+        const wire = wireOf('8=FIX.4.4', '9=5', '35=D', '9001=custom header', '49=SENDER', '11=C1', '150=F', '10=000');
+
+        const whole = parser.decodeWholeMessage(wire)!;
+        expect(whole.Header).toEqual({ BeginString: 'FIX.4.4', BodyLength: '5', MsgType: 'D', SenderCompID: 'SENDER' });
+        expect(whole.Body).toEqual({ ClOrdID: 'C1' });
+        expect(whole.Unknown).toEqual({ '9001': 'custom header', '150': 'F' });
+    });
+
+    it('keeps every value of an undefined tag that repeats', () => {
+        const whole = parser.decodeWholeMessage(wireOf('8=FIX.4.4', '9=5', '35=D', '11=C1', '9001=a', '9002=x=y', '9001=b', '9001=c', '10=000'))!;
+        // By tag, so that a placeholder of the expected message finds the value of the received one.
+        expect(whole.Unknown).toEqual({ '9001': ['a', 'b', 'c'], '9002': 'x=y' });
+    });
+
+    it('does not decode a message of a type that is not in the dictionary', () => {
+        expect(parser.decodeWholeMessage(wireOf('8=FIX.4.4', '9=5', '35=ZZ', '10=000'))).toBeUndefined();
+        expect(parser.decodeWholeMessage(wireOf('8=FIX.4.4', '9=5', '10=000'))).toBeUndefined();
+    });
+
+    it('keeps a value that contains "=" whole', () => {
+        const wire = wireOf('8=FIX.4.4', '9=5', '35=A', '49=SEN=DER', '98=0', '108=30', '554=c2VjcmV0cHc=', '10=000');
+
+        expect(parser.decodeFixMessage(wire)!.msg.getValue()).toEqual({ EncryptMethod: '0', HeartBtInt: '30', Password: 'c2VjcmV0cHc=' });
+        expect(parser.decodeFixMessage(wire)!.header.senderCompId).toBe('SEN=DER');
+        expect(parser.decodeWholeMessage(wire)!.Header.SenderCompID).toBe('SEN=DER');
+    });
+});

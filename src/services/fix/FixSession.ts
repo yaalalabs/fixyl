@@ -576,6 +576,11 @@ export abstract class BaseClientFixSession {
         decoded.msg.setHeaderOverrides(decoded.headerOverrides);
         return decoded.msg;
     }
+
+    /** Header, body and trailer of a wire message, for the views that compare whole messages. */
+    public decodeWholeMessage = (msg: string, keysWithTagNumbers = false) => {
+        return this.parser.decodeWholeMessage(msg, keysWithTagNumbers);
+    }
 }
 
 

@@ -6,8 +6,6 @@ import { LM } from 'src/translations/language-manager';
 import { removeFalsyKeys } from 'src/utils/utils';
 import { FixCommMsg, } from '../IntraTabCommunicator';
 import './MessageView.scss';
-const { v4: uuidv4 } = require('uuid');
-const Mark = require("mark.js");
 
 const getIntlMessage = (msg: string, options?: any) => {
   return LM.getMessage(`session_message_view.${msg}`, options);
@@ -18,10 +16,43 @@ interface MessageViewProps {
   hideRawMsg?: boolean
 }
 
-export class MessageView extends React.Component<MessageViewProps, any> {
+interface MessageViewState {
+  searchText: string;
+}
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+export class MessageView extends React.Component<MessageViewProps, MessageViewState> {
+  state: MessageViewState = { searchText: "" };
   private searchFormRef: any = React.createRef();
-  private martkUpdateTimeout: any;
-  private componentKey = uuidv4();
+  private viewRef = React.createRef<HTMLDivElement>();
+
+  componentDidUpdate(prevProps: MessageViewProps, prevState: MessageViewState) {
+    if (this.state.searchText && prevState.searchText !== this.state.searchText) {
+      this.viewRef.current?.querySelector("mark")?.scrollIntoView({ block: "nearest" });
+    }
+
+    if (prevProps.selectedMsg && !this.props.selectedMsg && this.state.searchText) {
+      // The search field goes away with the message and comes back empty.
+      this.setState({ searchText: "" });
+    }
+  }
+
+  /**
+   * Marks the matches of the search text. The marks are part of what is rendered, so they
+   * follow the message that is shown and never change the page behind React's back. Like the
+   * search of the forms, it ignores case and looks for each word on its own.
+   */
+  private highlight = (text: any): React.ReactNode => {
+    const terms = this.state.searchText.trim().split(/\s+/).filter(term => term !== "");
+    if (terms.length === 0 || text === undefined || text === null) {
+      return text;
+    }
+
+    const matcher = new RegExp(`(${terms.map(escapeRegExp).join("|")})`, "gi");
+    // With one capture group, split() puts the matches at the odd positions.
+    return String(text).split(matcher).map((part, index) => index % 2 === 1 ? <mark key={index}>{part}</mark> : part);
+  }
 
 
   private isEmpty = (value: any) => {
@@ -61,9 +92,9 @@ export class MessageView extends React.Component<MessageViewProps, any> {
     if (Array.isArray(processedValue)) {
       return processedValue.map((inst: any, index) => {
         if (typeof inst === "object") {
-          return this.renderValues(inst);
+          return <React.Fragment key={index}>{this.renderValues(inst)}</React.Fragment>;
         } else {
-          return `${inst},`
+          return <React.Fragment key={index}>{this.highlight(inst)},</React.Fragment>
         }
 
       });
@@ -84,8 +115,8 @@ export class MessageView extends React.Component<MessageViewProps, any> {
           if (typeof processedValue[key] === "object") {
 
             return <tr key={index}>
-              <td>{def?.number}</td>
-              <td>{key}</td>
+              <td>{this.highlight(def?.number)}</td>
+              <td>{this.highlight(key)}</td>
               <td>
                 {Array.isArray(processedValue[key]) && !this.isNotMulti(def) && <div className="group-size">{processedValue[key].length} </div>}
                 {this.renderValues(processedValue[key])}
@@ -93,9 +124,9 @@ export class MessageView extends React.Component<MessageViewProps, any> {
             </tr>;
           } else {
             return <tr key={index}>
-              <td>{def?.number}</td>
-              <td>{key}</td>
-              <td>{def?.options ? this.getValueFromOptions(def.options, processedValue[key]) : processedValue[key]}</td>
+              <td>{this.highlight(def?.number)}</td>
+              <td>{this.highlight(key)}</td>
+              <td>{this.highlight(def?.options ? this.getValueFromOptions(def.options, processedValue[key]) : processedValue[key])}</td>
             </tr>
           }
         })}
@@ -113,64 +144,25 @@ export class MessageView extends React.Component<MessageViewProps, any> {
 
   render() {
     const { selectedMsg, hideRawMsg } = this.props;
-    return <div className="message-data-view-wrapper">
+    return <div className="message-data-view-wrapper" ref={this.viewRef}>
 
       {selectedMsg && <div className="message-wrapper">
         <div className="title">{getIntlMessage("message", { msg: selectedMsg.def.name })}</div>
         <div className="field-search">
           <Form ref={this.searchFormRef}>
             <Form.Item name="search">
-              <Input placeholder={getIntlMessage("search")} onChange={(e) => {
-                this.setState({ searchText: e.target.value, markedItems: [], currentMarkedIndex: undefined }, () => {
-                  clearTimeout(this.martkUpdateTimeout);
-                  const itemArray: any[] = [];
-
-                  const markInstance = new Mark(document.querySelector(`#search-node-msg-view${this.componentKey}`));
-                  const rawMarkInstance = new Mark(document.querySelector(`#raw-msg-view${this.componentKey}`));
-                  
-                  markInstance.unmark({
-                    done: () => {
-                      rawMarkInstance.unmark({
-                        done: () => {
-                          markInstance.mark(this.state.searchText, {
-                            each: (data: any) => {
-                              clearTimeout(this.martkUpdateTimeout);
-                              itemArray.push(data);
-
-                              this.martkUpdateTimeout = setTimeout(() => {
-                                let currentMarkedIndex = undefined;
-                                if (itemArray.length > 0) {
-                                  currentMarkedIndex = 0;
-                                  itemArray[0].scrollIntoView();
-                                }
-
-                                this.setState({ markedItems: itemArray, currentMarkedIndex })
-                              })
-                            },
-                          });
-                          
-                          // Also highlight in raw message view
-                          rawMarkInstance.mark(this.state.searchText);
-                        }
-                      });
-                    }                    
-                  });
-
-                  
-                });
-
-              }} />
+              <Input placeholder={getIntlMessage("search")} allowClear onChange={(e) => this.setState({ searchText: e.target.value })} />
             </Form.Item>
           </Form>
         </div>
-        {!this.isEmpty(selectedMsg.def.getValue()) ? <div id={`search-node-msg-view${this.componentKey}`}>{this.renderValues(selectedMsg.def.getValue())}</div>
+        {!this.isEmpty(selectedMsg.def.getValue()) ? <div>{this.renderValues(selectedMsg.def.getValue())}</div>
           : <div className="no-data">{getIntlMessage("no_data")}</div>}
       </div>}
 
       {selectedMsg && !hideRawMsg && <div className="raw-message-wrapper">
         <div className="title">{getIntlMessage("raw_message")}</div>
-        <div className="raw-msg" onClick={() => this.copyToClipboard(selectedMsg.rawMsg)}  id={`raw-msg-view${this.componentKey}`}>
-          {this.alterMsgToDisplay(selectedMsg.rawMsg)}
+        <div className="raw-msg" onClick={() => this.copyToClipboard(selectedMsg.rawMsg)}>
+          {this.highlight(this.alterMsgToDisplay(selectedMsg.rawMsg))}
           <div className="copy-indicator">{getIntlMessage("copy")}</div>
         </div>
       </div>}

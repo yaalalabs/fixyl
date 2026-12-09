@@ -25,6 +25,27 @@ function mergeIntoObject(target: any, source: any) {
 export type FixMessageDef = FixComplexType;
 export const SOH = String.fromCharCode(1);
 
+/** Splits "tag=value" at the first "=". A value may contain "=" itself (base64 padding, free text). */
+const splitField = (field: string): string[] => {
+    const pos = field.indexOf('=');
+    return pos === -1 ? [field] : [field.substring(0, pos), field.substring(pos + 1)];
+}
+
+/**
+ * A whole message in the form the diff viewers show it. decodeFixMessage only gives the body,
+ * because header and trailer tags are not part of a message definition.
+ */
+export interface FixWholeMessage {
+    Header: any;
+    Body: any;
+    Trailer: any;
+    /**
+     * Fields on the wire that the dictionary does not define for this message: their values by
+     * tag, a list of values for a tag that repeats.
+     */
+    Unknown?: { [tag: string]: string | string[] };
+}
+
 const EXCLUDED_HEADERS = ["BeginString", "BodyLength", "MsgType", "SenderCompID", "TargetCompID", "MsgSeqNum", "SendingTime"];
 export interface FixMsgHeader {
     msgType: string;
@@ -40,8 +61,13 @@ export class FixDefinitionParser {
     private messageMap = new Map<string, FixComplexType>();
     private messageTypeMap = new Map<string, FixComplexType>();
     private fieldMap = new Map<string, FixFieldDef>();
+    /** The fields by tag number. Filled on first use, once the dictionary is loaded. */
+    private fieldTagMap = new Map<string, FixFieldDef>();
     private componentMap = new Map<string, FixComplexType>();
     private headerFields = new Map<string, { field: FixComplexType | FixField, type: "field" | "component" | "group" }>();
+    /** The standard header and trailer as message-like definitions, to decode those parts of a message. */
+    private headerDef?: FixComplexType;
+    private trailerDef?: FixComplexType;
 
     constructor(private readonly dictionaryInfo: {
         path: string,
@@ -148,9 +174,24 @@ export class FixDefinitionParser {
                     }
                 })
 
+                // With a transport dictionary, only one of the two files defines header and trailer.
+                const trailer = xmlObj.children.find(inst => inst.name === "trailer");
+                this.headerDef = this.createEnvelopeDef(header) ?? this.headerDef;
+                this.trailerDef = this.createEnvelopeDef(trailer) ?? this.trailerDef;
+
                 done();
             }
         });
+    }
+
+    private createEnvelopeDef(node?: FixXmlNode): FixComplexType | undefined {
+        if (!node || !node.children.some(child => !!child.name)) {
+            return undefined;
+        }
+
+        const def = new FixComplexType(node, this.fieldMap);
+        def.resolveFields(this.componentMap);
+        return def;
     }
 
     destroy() {
@@ -163,6 +204,14 @@ export class FixDefinitionParser {
 
     getFieldDef(name: string): FixFieldDef | undefined {
         return this.fieldMap.get(name)
+    }
+
+    getFieldDefByTag(tag: string): FixFieldDef | undefined {
+        if (this.fieldTagMap.size !== this.fieldMap.size) {
+            this.fieldTagMap = new Map(Array.from(this.fieldMap.values()).map(field => [field.number, field]));
+        }
+
+        return this.fieldTagMap.get(tag);
     }
 
     getAllMessageDefs(): FixMessageDef[] {
@@ -316,7 +365,7 @@ export class FixDefinitionParser {
     private getTagValue(fields: string[], tag: string): { data: string, pos: number } | undefined {
 
         for (let i = 0; i < fields.length; i++) {
-            let temp = fields[i].split('=');
+            let temp = splitField(fields[i]);
             if (tag === temp[0]) {
                 return { data: temp[1], pos: i };
             }
@@ -402,7 +451,7 @@ export class FixDefinitionParser {
         }[] = [];
 
         fields.forEach(inst => {
-            let keyValuePair = inst.split('=');
+            let keyValuePair = splitField(inst);
             const fieldId = keyValuePair[0];
             const fieldValue = keyValuePair[1];
             let fieldDef: any;
@@ -492,6 +541,75 @@ export class FixDefinitionParser {
 
         return undefined;
         // const msgParts = msg.split(SOH);
+    }
+
+    /**
+     * Reads a wire message with the definition of another message type. The result is a new
+     * message of that type which holds the fields that both types define, e.g. the start of a
+     * cancel request for an order or for one of its execution reports.
+     */
+    projectMessage(msg: string, targetName: string): FixComplexType | undefined {
+        const targetDef = this.messageMap.get(targetName);
+        if (!targetDef) {
+            return undefined;
+        }
+
+        const fields = msg.split(SOH).filter(field => field !== "" && !!targetDef.getFieldForId(splitField(field)[0]));
+        // The empty field ends a repeating group that is still open.
+        const { data } = this.decodeInternals(targetDef, [...fields, ""]);
+        const ret = targetDef.clone();
+        ret.setValue(data);
+        return ret;
+    }
+
+    /**
+     * Decodes header, body and trailer of a wire message.
+     * @param keysWithTagNumbers names the fields "Name[tag]", as getValueWithHeaders() does
+     */
+    decodeWholeMessage(msg: string, keysWithTagNumbers = false): FixWholeMessage | undefined {
+        const fields = msg.split(SOH).filter(field => field !== "");
+        const msgType = this.getTagValue(fields, "35")?.data;
+        const msgDef = msgType ? this.messageTypeMap.get(msgType) : undefined;
+        if (!msgDef) {
+            return undefined;
+        }
+
+        const header: string[] = [], body: string[] = [], trailer: string[] = [];
+        const unknown: { [tag: string]: string | string[] } = {};
+        fields.forEach(field => {
+            const [tag, value = ""] = splitField(field);
+            const inMessage = !!msgDef.getFieldForId(tag);
+
+            // A tag that the header and the message both define belongs to the header only before the body starts.
+            if (this.headerDef?.getFieldForId(tag) && !(inMessage && body.length > 0)) {
+                header.push(field);
+            } else if (this.trailerDef?.getFieldForId(tag) && !inMessage) {
+                trailer.push(field);
+            } else {
+                body.push(field);
+                if (!inMessage) {
+                    const values = unknown[tag];
+                    unknown[tag] = values === undefined ? value : [...(Array.isArray(values) ? values : [values]), value];
+                }
+            }
+        });
+
+        const decode = (def: FixComplexType | undefined, part: string[]) => {
+            if (!def) {
+                return {};
+            }
+
+            // The empty field ends a repeating group that is still open, as the checksum does for a full message.
+            const { data, dataWithHeaders } = this.decodeInternals(def, [...part, ""]);
+            return keysWithTagNumbers ? dataWithHeaders : data;
+        }
+
+        const ret: FixWholeMessage = { Header: decode(this.headerDef, header), Body: decode(msgDef, body), Trailer: decode(this.trailerDef, trailer) };
+        if (Object.keys(unknown).length > 0) {
+            ret.Unknown = unknown;
+        }
+
+        return ret;
     }
 
 }

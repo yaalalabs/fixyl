@@ -2,8 +2,12 @@ import React from 'react';
 import { Popover, Radio, Space, Input, Button } from "antd";
 import "./FieldWrapper.scss";
 import { LM } from 'src/translations/language-manager';
-import { MoreOutlined, FormOutlined } from '@ant-design/icons';
-import { FixFieldValueFiller } from 'src/services/fix/FixDefs';
+import { MoreOutlined, FormOutlined, LinkOutlined } from '@ant-design/icons';
+import { FixFieldValueFiller, isFieldFiller } from 'src/services/fix/FixDefs';
+import { isMessageRef, MESSAGE_REF_PREFIX } from 'src/services/fix/FixMessageRef';
+import { MessageRefScope, MessageRefScopeValue } from 'src/common/MessageRef/MessageRefScope';
+import { MessageRefChip } from 'src/common/MessageRef/MessageRefChip';
+import { MessageRefPicker } from 'src/common/MessageRef/MessageRefPicker';
 
 const getIntlMessage = (msg: string, options?: any) => {
     return LM.getMessage(`field_input_wrapper.${msg}`, options);
@@ -47,12 +51,16 @@ interface DatePrickerProps {
     onChange: (value: any) => void;
     disableAutogen?: boolean;
     value: any;
+    /** The name of the field. A reference value is offered for the field of the same name first. */
+    fieldName?: string;
     children: any;
 }
 
 interface DatePrickerState {
     customActionVisible: boolean;
     currentAction: string;
+    /** The dialog that builds a reference value ("{ref:...}") is open. */
+    refPickerVisible: boolean;
 }
 
 export class FieldWrapper extends React.Component<DatePrickerProps, DatePrickerState> {
@@ -60,7 +68,8 @@ export class FieldWrapper extends React.Component<DatePrickerProps, DatePrickerS
         super(props);
         this.state = {
             customActionVisible: false,
-            currentAction: this.dereiveValue(props.value)
+            currentAction: this.dereiveValue(props.value),
+            refPickerVisible: false
         };
     }
 
@@ -73,9 +82,25 @@ export class FieldWrapper extends React.Component<DatePrickerProps, DatePrickerS
         }
     }
 
-    private dereiveValue = (value: string) => {
+    private openRefPicker = () => {
+        this.setState({ refPickerVisible: true, customActionVisible: false });
+    }
+
+    private onRefPicked = (ref: string) => {
+        this.setState({ refPickerVisible: false, currentAction: MESSAGE_REF_PREFIX });
+        this.props.onChange(ref);
+    }
+
+    private onRefPickerClosed = () => {
+        // Nothing was picked: the menu shows again what the field holds.
+        this.setState({ refPickerVisible: false, currentAction: this.dereiveValue(this.props.value) });
+    }
+
+    private dereiveValue = (value: any) => {
         if (value === FixFieldValueFiller.AUTO_GEN) {
             return FixFieldValueFiller.AUTO_GEN;
+        } else if (isMessageRef(value)) {
+            return MESSAGE_REF_PREFIX;
         } else if (typeof value === "string") {
             if (value.startsWith(GET_PREFIX)) {
                 return GET_PREFIX;
@@ -89,7 +114,7 @@ export class FieldWrapper extends React.Component<DatePrickerProps, DatePrickerS
         return "";
     }
 
-    private getMenu = () => {
+    private getMenu = (refScope?: MessageRefScopeValue) => {
         const { onChange, value, disableAutogen } = this.props;
         const { currentAction } = this.state;
 
@@ -111,6 +136,9 @@ export class FieldWrapper extends React.Component<DatePrickerProps, DatePrickerS
                         <PrefixedInput disabled={currentAction !== INCR_PREFIX} title={getIntlMessage("incr")}
                             prefix={INCR_PREFIX} onChange={onChange} value={value} valueRegx={INCR_REGEX} />
                     </Radio>
+                    {refScope && <Radio value={MESSAGE_REF_PREFIX} onClick={this.openRefPicker}>
+                        <div className="custom-action-btn"><LinkOutlined /> {getIntlMessage("ref")}</div>
+                    </Radio>}
                 </Space>
             </Radio.Group>
             <Button type="primary" disabled={!value} className="clear-btn" onClick={() => {
@@ -121,21 +149,15 @@ export class FieldWrapper extends React.Component<DatePrickerProps, DatePrickerS
         </div>
     }
 
-    private isCustomValue = () => {
-        const { value, } = this.props;
-        return value === FixFieldValueFiller.AUTO_GEN || (typeof value === "string" && (value.startsWith(SET_PREFIX)
-            || value.startsWith(GET_PREFIX) || value.startsWith(INCR_PREFIX)));
-    }
-
     render() {
-        const { value, children } = this.props;
-        const { customActionVisible } = this.state;
-        const isCustomValue = this.isCustomValue();
+        const { value, children, fieldName } = this.props;
+        const { customActionVisible, refPickerVisible } = this.state;
+        const isCustomValue = isFieldFiller(value);
 
         return (
-            <div className="field-wrapper">
+            <MessageRefScope.Consumer>{refScope => <div className="field-wrapper">
                 <Popover
-                    content={this.getMenu()}
+                    content={this.getMenu(refScope)}
                     placement="top"
                     onVisibleChange={e => this.setState({ customActionVisible: e })}
                     visible={customActionVisible}
@@ -144,9 +166,13 @@ export class FieldWrapper extends React.Component<DatePrickerProps, DatePrickerS
                     <div className="custom-btn" ><MoreOutlined /></div>
                 </Popover>
 
-                {isCustomValue && <div className="custom-field">{value}</div>}
+                {isCustomValue && (refScope && isMessageRef(value)
+                    ? <MessageRefChip value={value} scope={refScope} onEdit={this.openRefPicker} />
+                    : <div className="custom-field">{value}</div>)}
                 {!isCustomValue && children}
-            </div>
+                {refScope && refPickerVisible && <MessageRefPicker scope={refScope} value={isMessageRef(value) ? value : undefined} fieldName={fieldName}
+                    onSelect={this.onRefPicked} onCancel={this.onRefPickerClosed} />}
+            </div>}</MessageRefScope.Consumer>
         );
     }
 }

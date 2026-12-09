@@ -8,6 +8,8 @@ import { BaseProfile, Profile, ProfileWithCredentials, ServerProfile, ServerSide
 import { SocketInst, SocketSSLConfigs } from '../socket-management/SocketManagementSevice';
 import { FixDefinitionParser, FixMessageDef, FixMsgHeader } from './FixDefinitionParser';
 import { DEFAULT_HB_INTERVAL, FixComplexType, FixFieldDef, HBMonitor, getEffectiveHeaderOverrides } from './FixDefs';
+import { collectVariables, SentVariables } from './FixMessageActions';
+import { collectMessageRefs, RefFailure, RefMessage, RefResolution, RefSource, resolveMessageRef, resolveMessageRefs, UnresolvedRef } from './FixMessageRef';
 import { LogService } from '../log-management/LogService';
 
 const { log } = console;
@@ -25,6 +27,20 @@ export class SocketTimeOutError extends Error {
     }
 }
 
+/** A send that was refused because a reference value ("{ref:...}") has no value. Nothing went out. */
+export class MessageRefError extends Error {
+
+    constructor(message: string, public readonly unresolved: UnresolvedRef[]) {
+        super(message)
+        this.name = "MessageRefError";
+    }
+}
+
+/** Why a reference value has no value, as shown to the user. */
+export const getRefFailureText = (failure: RefFailure): string => {
+    return LM.getMessage(`message_ref.failure_${failure}`);
+}
+
 export enum FixSessionEventType {
     READY,
     DISCONNECT,
@@ -39,7 +55,9 @@ export interface FixSessionEvent {
         timestamp: any,
         length: number,
         fixMsg: string,
-        sequence: number
+        sequence: number,
+        /** The variables ({incr:name}, ...) a sent message had in place of values. */
+        variables?: SentVariables
     }
 }
 
@@ -107,6 +125,8 @@ export abstract class BaseClientFixSession {
         this.autoLoginEnabled = !!this.profile.autoLoginEnabled && !!this.profile.autoLoginMsg;
         this.sequenceResetRequestEnabled = !!this.profile.sequenceResetRequestEnabled;
         this.resendRequestEnabled = !!this.profile.resendRequestEnabled;
+        // Profiles saved before the option existed have no value: test requests stay on.
+        this.testRequestEnabled = this.profile.testRequestEnabled !== false;
         this.sessionParams = this.profile.sessionParams ? this.profile.sessionParams : {};
         this.sessionParamsSnapshot = JSON.stringify(this.sessionParams);
     }
@@ -207,6 +227,10 @@ export abstract class BaseClientFixSession {
         return this.parser.getFieldDef(name)
     }
 
+    getFieldDefByTag(tag: string): FixFieldDef | undefined {
+        return this.parser.getFieldDefByTag(tag);
+    }
+
     createNewMessageInst(defName: string): FixMessage | undefined {
         const def = this.getMessageDef(defName);
         if (def) {
@@ -220,8 +244,11 @@ export abstract class BaseClientFixSession {
         this.hbEnabled = state;
     }
 
+    /** Kept in the profile, so the choice applies from the first heartbeat of the next connection. */
     enableTestRequest(state: boolean) {
         this.testRequestEnabled = state;
+        this.profile.testRequestEnabled = state;
+        this.updateProfile();
     }
 
     enableAutoLogin(state: boolean, preferedLoginMsg: any) {
@@ -288,7 +315,7 @@ export abstract class BaseClientFixSession {
                 try {
                     const loginMsg = await GlobalServiceRegistry.favoriteManager.getFavorite(this.profile.autoLoginMsg, this);
                     if (loginMsg) {
-                        this.send(loginMsg)
+                        this.send(loginMsg).catch(error => console.error("Auto login message was not sent", { error }))
                     }
                 } catch (error) {
                     console.error("Error occurred while sending auto login message", { error })
@@ -307,9 +334,57 @@ export abstract class BaseClientFixSession {
         return releaseLock!; // return the resolver function to release the lock
     }
 
-    public async send(msgDef: FixMessageDef, parameters?: Parameters): Promise<any> {
-        const resolvedParams = parameters ?? this.getSessionParameters(true);
-        this.evaluateOutputMessage(msgDef);
+    /**
+     * The messages that a reference value can read from. `context` is the message an action was
+     * started on (a right-click in the message stream); it is preferred over the newest message.
+     */
+    public getRefSource(context?: RefMessage): RefSource {
+        return {
+            history: this.socketDataEventHistory,
+            context,
+            tagOf: name => this.parser.getFieldDef(name)?.number,
+        };
+    }
+
+    /** What a reference value would send right now. Used by the forms to preview it. */
+    public resolveMessageRef(ref: string, context?: RefMessage): RefResolution {
+        return resolveMessageRef(ref, this.getRefSource(context));
+    }
+
+    /**
+     * Resolves the reference values of a message, keyed by the reference text as the encoder
+     * expects them. Throws when one has no value, so that a reference never reaches the wire.
+     */
+    private resolveRefValues(msgDef: FixMessageDef, context?: RefMessage): Parameters | undefined {
+        const refs = collectMessageRefs(msgDef.getValue(), msgDef.getHeaderOverrides());
+        if (refs.length === 0) {
+            return undefined;
+        }
+
+        const { values, unresolved } = resolveMessageRefs(refs, this.getRefSource(context));
+        if (unresolved.length > 0) {
+            const reasons = unresolved.map(({ ref, failure }) => `${ref}: ${getRefFailureText(failure)}`).join("\n");
+            Toast.error(LM.getMessage("message_ref.not_sent_title", { msg: msgDef.name }), reasons);
+            throw new MessageRefError(reasons, unresolved);
+        }
+
+        const refValues: Parameters = {};
+        Object.keys(values).forEach(ref => refValues[ref] = { value: values[ref] });
+        return refValues;
+    }
+
+    /**
+     * @param refContext the message the send was started on; reference values prefer it over
+     *                   the newest message of its type.
+     */
+    public async send(msgDef: FixMessageDef, parameters?: Parameters, refContext?: RefMessage): Promise<any> {
+        // Before anything else: a message that cannot be completed must not reset the session
+        // (Logon), take a sequence number or advance a counter.
+        const refValues = this.resolveRefValues(msgDef, refContext);
+        const sendParams = parameters ?? this.getSessionParameters(true);
+        // The counters of {incr:} live on the parameter objects, which both maps share.
+        const resolvedParams = refValues ? { ...sendParams, ...refValues } : sendParams;
+        this.evaluateOutputMessage(msgDef, refValues);
         const releaseLock = await this.acquireLock(); // accuire lock
         try {
             const header = this.generateFixMessageHeaders(msgDef, this.tx);
@@ -345,10 +420,11 @@ export abstract class BaseClientFixSession {
 
     protected sendInternal(header: FixMsgHeader, msgDef: FixMessageDef, parameters?: Parameters, additionalHeaders?: any): Promise<any> {
         const data = this.encodeToFix(header, msgDef, parameters, additionalHeaders);
+        const variables = collectVariables(msgDef);
 
         return new Promise(async (resolve, reject) => {
             try {
-                const result = await this.writeToSocket(data)
+                const result = await this.writeToSocket(data, variables)
                 resolve(result);
             } catch (error) {
                 reject(error);
@@ -356,7 +432,8 @@ export abstract class BaseClientFixSession {
         });
     }
 
-    protected writeToSocket = (data: string) => {
+    /** @param variables kept with the sent message in the history of the session */
+    protected writeToSocket = (data: string, variables?: SentVariables) => {
         this.socket?.write(data);
         return new Promise((resolve, reject) => {
             let sub: Subscription | undefined;
@@ -375,7 +452,8 @@ export abstract class BaseClientFixSession {
                                     length: data.length,
                                     timestamp: Date.now(),
                                     fixMsg: data,
-                                    sequence: msgInst.header.sequence
+                                    sequence: msgInst.header.sequence,
+                                    ...(variables ? { variables } : {})
                                 }
                             })
                         }
@@ -432,11 +510,13 @@ export abstract class BaseClientFixSession {
         }
     }
 
-    protected evaluateOutputMessage = (msg: FixMessageDef) => {
+    protected evaluateOutputMessage = (msg: FixMessageDef, refValues?: Parameters) => {
         switch (msg.name.toLowerCase()) {
             case "logon":
                 const data = msg.getValue();
-                if (data.ResetSeqNumFlag === "Y") {
+                // A field may hold a reference value. The session acts on what will be sent.
+                const sent = (name: string) => refValues?.[data[name]]?.value ?? data[name];
+                if (sent("ResetSeqNumFlag") === "Y") {
                     this.tx = 1;
                     this.rx = 1;
                     this.testRequestid = 1;
@@ -444,8 +524,9 @@ export abstract class BaseClientFixSession {
 
                 this.hbMonitor?.stopHBTimer();
 
-                const interval = Number(msg.getValue()["HeartBtInt"] ?? DEFAULT_HB_INTERVAL);
-                this.hbMonitor = new HBMonitor(this.sendTestRequest, this.disconnect, this.sendHB, interval);
+                const interval = Number(sent("HeartBtInt") ?? DEFAULT_HB_INTERVAL);
+                this.hbMonitor = new HBMonitor(this.sendTestRequest, this.disconnect, this.sendHB,
+                    Number.isNaN(interval) ? DEFAULT_HB_INTERVAL : interval);
                 break;
         }
     }
@@ -510,6 +591,9 @@ export abstract class BaseClientFixSession {
 
     protected sendTestRequest = () => {
         if (!this.testRequestEnabled) {
+            // The heartbeat timer calls this instead of sending a heartbeat on the tick where the
+            // counterparty has been silent. Without a test request the heartbeat is still due.
+            this.sendHB();
             return;
         }
 
@@ -575,6 +659,16 @@ export abstract class BaseClientFixSession {
 
         decoded.msg.setHeaderOverrides(decoded.headerOverrides);
         return decoded.msg;
+    }
+
+    /** A new message of another type with the fields it shares with a wire message. */
+    public projectMessage = (msg: string, targetName: string) => {
+        return this.parser.projectMessage(msg, targetName);
+    }
+
+    /** Header, body and trailer of a wire message, for the views that compare whole messages. */
+    public decodeWholeMessage = (msg: string, keysWithTagNumbers = false) => {
+        return this.parser.decodeWholeMessage(msg, keysWithTagNumbers);
     }
 }
 

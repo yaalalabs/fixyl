@@ -145,6 +145,7 @@
 	},
 	"session_message_view": {
 		"title": "Message View",
+		"close": "Close Message View",
 		"search": "Search Field",
 		"message": "Message: { msg }",
 		"tag": "Tag",
@@ -157,6 +158,7 @@
 	"session_message_stream": {
 		"hide_hb": "HBs",
 		"title": "Message Stream",
+		"show_message_view": "Show Message View",
 		"message": "Messages",
 		"sequence": "Sequence",
 		"time": "Time",

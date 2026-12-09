@@ -1,4 +1,4 @@
-import { ClearOutlined, SwapOutlined, WechatOutlined, MoreOutlined, DiffOutlined } from '@ant-design/icons';
+import { ClearOutlined, SwapOutlined, WechatOutlined, MoreOutlined, DiffOutlined, MessageOutlined } from '@ant-design/icons';
 import { Switch, Form, Button, Tooltip, Checkbox, Popover, } from 'antd';
 import React from 'react';
 import { BaseClientFixSession, FixSession, FixSessionEventType } from 'src/services/fix/FixSession';
@@ -18,6 +18,9 @@ const getIntlMessage = (msg: string) => {
 interface SessoinMessageStreamProps {
   session: BaseClientFixSession;
   communicator: IntraTabCommunicator;
+  /** False while the Message View pane next to the stream is closed. */
+  messageViewVisible?: boolean;
+  onShowMessageView?: () => void;
 }
 
 
@@ -337,6 +340,9 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
               </div>
             </Popover>
           </div>}
+          {this.props.messageViewVisible === false && <Tooltip title={getIntlMessage("show_message_view")}>
+            <Button shape="circle" className="show-message-view-btn" onClick={this.props.onShowMessageView} icon={<MessageOutlined />}></Button>
+          </Tooltip>}
         </Form>
       </div>
       <div className="body">

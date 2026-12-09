@@ -241,7 +241,7 @@ export class NewMessageFromRaw extends React.Component<NewMessageFromRawProps, N
                             const msg = message.clone();
                             msg.setValue(data);
                             msg.setHeaderOverrides(headerOverrides);
-                            session.send(msg)
+                            session.send(msg).catch(() => undefined)
                         }} />
                 </Drawer>}
             </div>

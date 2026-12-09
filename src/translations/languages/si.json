@@ -269,5 +269,13 @@
 		"select_type": "Data Type",
 		"save": "Save",
 		"counter": "Counter"
+	},
+	"message_ref": {
+		"not_sent_title": "{ msg } was not sent",
+		"failure_syntax": "This is not a valid reference",
+		"failure_no_context": "It reads from the message that is right-clicked in the message stream, and there is none",
+		"failure_no_message": "The session has no such message yet",
+		"failure_unknown_field": "The dictionary has no field with this name",
+		"failure_no_value": "The message does not carry this field"
 	}
 }

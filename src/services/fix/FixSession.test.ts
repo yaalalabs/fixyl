@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { FixVersion } from './FixDefs';
+import { DEFAULT_HB_INTERVAL, FixVersion } from './FixDefs';
 
 const mocks = vi.hoisted(() => {
     const globalParamsWrites: string[] = [];
@@ -32,7 +32,9 @@ vi.mock('src/common/Toast/Toast', () => ({ Toast: { error: vi.fn(), success: vi.
 vi.mock('src/translations/language-manager', () => ({ LM: { getMessage: (key: string) => key } }));
 vi.mock('../log-management/LogService', () => ({ LogService: { log: vi.fn(), error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() } }));
 
-import { FixSession, ServerSideFixClientSession } from './FixSession';
+import { FixSession, MessageRefError, ServerSideFixClientSession } from './FixSession';
+import { buildOrderFollowUp } from './FixMessageActions';
+import { Toast } from 'src/common/Toast/Toast';
 import { GlobalServiceRegistry } from '../GlobalServiceRegistry';
 import { SOH } from './FixDefinitionParser';
 import { Subject } from 'rxjs';
@@ -395,5 +397,229 @@ describe('FixSession test request setting', () => {
         first.enableTestRequest(true);
         expect(mocks.profileService.addOrEditProfile).not.toHaveBeenCalled();
         expect(new ServerSideFixClientSession(profile, socket as any).isTestRequestEnabled()).toBe(true);
+    });
+});
+
+describe('FixSession variables of sent messages', () => {
+    it('keeps the variables with the sent message, for the requests that follow from it', async () => {
+        const session = new FixSession(createProfile() as any);
+        await until(() => session.getMessageDef('NewOrderSingle'));
+        const socketEvents = new Subject<any>();
+        const written: string[] = [];
+        (session as any).socket = {
+            write: (data: string) => { written.push(data); setTimeout(() => socketEvents.next({ type: 'result', result: true })); },
+            getSocketEventObservable: () => socketEvents,
+        };
+
+        await session.send(newOrder(session, '{incr:ORD}'));
+        const order = session.getEventHistory()[0].data!;
+        expect(order.variables).toEqual({ body: [{ tag: '11', occurrence: 1, variable: '{incr:ORD}' }], header: {} });
+
+        const sentClOrdId = tagValue(written[0], '11')[0];
+        expect(sentClOrdId).toMatch(/^ORD_?\d+$/);
+        const cancel = buildOrderFollowUp(session, order, 'cancel')!;
+        expect(cancel.getValue()).toMatchObject({ OrigClOrdID: sentClOrdId, ClOrdID: '{incr:ORD}', TransactTime: '{auto-gen}' });
+
+        // The cancel request names the order as it was sent and takes the next number itself.
+        await session.send(cancel);
+        expect(tagValue(written[1], '41')).toEqual([sentClOrdId]);
+        expect(tagValue(written[1], '11')[0]).not.toEqual(sentClOrdId);
+        expect(tagValue(written[1], '115')).toEqual(['PROFILE_OBO']);
+
+        await session.send(newOrder(session, 'C2'));
+        expect(session.getEventHistory()[2].data).not.toHaveProperty('variables');
+    });
+});
+
+describe('FixSession reference values', () => {
+    const header = (msgType: string, sequence: number) => ({ msgType, sequence, time: '20260908-10:00:00.000', senderCompId: 'TARGET', targetCompId: 'SENDER' });
+
+    /** Lets the session receive a Quote and returns it as the stream would hand it to an action. */
+    const receiveQuote = (session: FixSession, sequence: number, value: any) => {
+        const quote = session.createNewMessageInst('Quote')!;
+        quote.setValue(value);
+        (session as any).onData(session.encodeToFix(header('S', sequence), quote));
+        const history = session.getEventHistory();
+        return history[history.length - 1].data!;
+    };
+
+    const orderFromQuote = (session: FixSession, extra: any = {}) => {
+        const msg = newOrder(session, 'C1');
+        msg.setValue({ ...msg.getValue(), QuoteID: '{ref:Quote.QuoteID}', Price: '{ref:Quote.OfferPx}', ...extra });
+        return msg;
+    };
+
+    beforeEach(() => {
+        vi.mocked(Toast.error).mockClear();
+    });
+
+    it('sends the values of the newest message of the referenced type', async () => {
+        const { session, sent } = await createSession();
+        receiveQuote(session, 1, { QuoteID: 'Q-1', OfferPx: '1.0842' });
+        receiveQuote(session, 2, { QuoteID: 'Q-2', OfferPx: '1.0852' });
+
+        await session.send(orderFromQuote(session));
+        expect(tagValue(sent[0], '117')).toEqual(['Q-2']);
+        expect(tagValue(sent[0], '44')).toEqual(['1.0852']);
+    });
+
+    it('reads from the message the send was started on rather than from the newest one', async () => {
+        const { session, sent } = await createSession();
+        const first = receiveQuote(session, 1, { QuoteID: 'Q-1', OfferPx: '1.0842' });
+        receiveQuote(session, 2, { QuoteID: 'Q-2', OfferPx: '1.0852' });
+
+        await session.send(orderFromQuote(session, { ClOrdID: '{ref:*.MsgSeqNum}' }), undefined, first);
+        expect(tagValue(sent[0], '117')).toEqual(['Q-1']);
+        expect(tagValue(sent[0], '44')).toEqual(['1.0842']);
+        expect(tagValue(sent[0], '11')).toEqual(['1']);
+    });
+
+    it('refuses to send when a reference has no value, and consumes nothing', async () => {
+        const { session, sent } = await createSession();
+        receiveQuote(session, 1, { QuoteID: 'Q-1' });
+        const counterBefore = GlobalServiceRegistry.globalParamsManager.getGlobalParameters().ORD.count;
+
+        const error = await session.send(orderFromQuote(session, { ClOrdID: '{incr:ORD}', Side: '{ref:*.Side}' })).catch(e => e);
+        expect(error).toBeInstanceOf(MessageRefError);
+        expect(error.unresolved).toEqual([
+            { ref: '{ref:*.Side}', failure: 'no_context' }, { ref: '{ref:Quote.OfferPx}', failure: 'no_value' }
+        ]);
+        expect(error.message).toBe('{ref:*.Side}: message_ref.failure_no_context\n{ref:Quote.OfferPx}: message_ref.failure_no_value');
+        expect(Toast.error).toHaveBeenCalledTimes(1);
+        expect(sent).toHaveLength(0);
+        expect(GlobalServiceRegistry.globalParamsManager.getGlobalParameters().ORD.count).toBe(counterBefore);
+
+        // The refused message took no sequence number.
+        await session.send(newOrder(session, 'PLAIN'));
+        expect(tagValue(sent[0], '34')).toEqual(['1']);
+    });
+
+    it('sends a referenced value as it was received, without reformatting it', async () => {
+        const { session, sent } = await createSession();
+        receiveQuote(session, 1, { QuoteID: 'Q=1', OfferPx: '1.0842000', ValidUntilTime: '{ref:x}' });
+        const quote = session.getEventHistory()[0].data!;
+        // The time on the wire has milliseconds, which the typed timestamp path would drop.
+        quote.fixMsg = quote.fixMsg.replace(/62=[^\x01]*/, '62=20260908-10:11:12.345');
+
+        await session.send(orderFromQuote(session, { TransactTime: '{ref:Quote.ValidUntilTime}' }));
+        expect(tagValue(sent[0], '60')).toEqual(['20260908-10:11:12.345']);
+        expect(tagValue(sent[0], '44')).toEqual(['1.0842000']);
+        expect(sent[0]).toContain(`${SOH}117=Q=1${SOH}`);
+    });
+
+    it('resolves references in the message-level header fields', async () => {
+        const { session, sent } = await createSession();
+        receiveQuote(session, 1, { QuoteID: 'Q-1', OfferPx: '1.0842' });
+
+        const msg = orderFromQuote(session);
+        msg.setHeaderOverrides({ DeliverToCompID: '{ref:Quote.SenderCompID}' });
+        await session.send(msg);
+        expect(tagValue(sent[0], '128')).toEqual(['TARGET']);
+    });
+
+    it('resends the values that were sent, not the ones a newer message would give', async () => {
+        const { session, sent } = await createSession();
+        session.enableResendRequest(true);
+        receiveQuote(session, 1, { QuoteID: 'Q-1', OfferPx: '1.0842' });
+        await session.send(orderFromQuote(session));
+        receiveQuote(session, 2, { QuoteID: 'Q-2', OfferPx: '1.0852' });
+
+        const resendRequest = session.createNewMessageInst('ResendRequest')!;
+        resendRequest.setValue({ BeginSeqNo: '1', EndSeqNo: '0' });
+        (session as any).onResendRequest(resendRequest);
+        await until(() => sent.length === 2);
+
+        expect(tagValue(sent[1], '43')).toEqual(['Y']);
+        expect(tagValue(sent[1], '117')).toEqual(['Q-1']);
+        expect(tagValue(sent[1], '44')).toEqual(['1.0842']);
+    });
+
+    it('uses a referenced heartbeat interval for its own heartbeat timer', async () => {
+        const { session, sent } = await createSession();
+        const inbound = createLogon(session);
+        inbound.setValue({ EncryptMethod: '0', HeartBtInt: '45' });
+        (session as any).onData(session.encodeToFix(header('A', 1), inbound));
+
+        const reply = createLogon(session);
+        reply.setValue({ EncryptMethod: '0', HeartBtInt: '{ref:in:Logon.HeartBtInt}' });
+        await session.send(reply);
+        expect(tagValue(sent[sent.length - 1], '108')).toEqual(['45']);
+        expect((session as any).hbMonitor.hbInterval).toBe(45);
+        (session as any).hbMonitor.stopHBTimer();
+    });
+
+    it('never writes reference text to the socket, from the body, a group or a header field', async () => {
+        const { session, sent } = await createSession();
+        receiveQuote(session, 1, { QuoteID: 'Q-1', OfferPx: '1.0842' });
+
+        const msg = orderFromQuote(session, { NoPartyIDs: [{ PartyID: '{ref:Quote.TargetCompID}', PartyRole: '1' }] });
+        msg.setHeaderOverrides({ OnBehalfOfCompID: '{ref:Quote.QuoteID}' });
+        await session.send(msg);
+        expect(sent[0]).not.toContain('{ref:');
+        expect(tagValue(sent[0], '448')).toEqual(['SENDER']);
+        expect(tagValue(sent[0], '115')).toEqual(['Q-1']);
+        expect(tagValue(sent[0], '117')).toEqual(['Q-1']);
+    });
+
+    it('leaves a parameter map of the caller as it was', async () => {
+        const { session, sent } = await createSession();
+        receiveQuote(session, 1, { QuoteID: 'Q-1', OfferPx: '1.0842' });
+
+        const parameters = { MINE: { value: 'M-1' } };
+        await session.send(orderFromQuote(session, { ClOrdID: '{get:MINE}' }), parameters);
+        expect(tagValue(sent[0], '11')).toEqual(['M-1']);
+        expect(tagValue(sent[0], '117')).toEqual(['Q-1']);
+        expect(parameters).toEqual({ MINE: { value: 'M-1' } });
+    });
+
+    it('does not log on automatically with a reference that has no value, and says so once', async () => {
+        const profile = { ...createProfile(), autoLoginEnabled: true, autoLoginMsg: 'MyLogon' };
+        const { session, sent } = await createSession(profile as any);
+        const loginMsg = createLogon(session);
+        loginMsg.setValue({ EncryptMethod: '0', HeartBtInt: '{ref:in:Logon.HeartBtInt}' });
+        vi.mocked(GlobalServiceRegistry.favoriteManager.getFavorite).mockResolvedValue(loginMsg);
+        const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+        (session as any).connected = true;
+        await (session as any).evaluteAndSendReady();
+        await until(() => logged.mock.calls.length > 0);
+        logged.mockRestore();
+
+        expect(sent).toHaveLength(0);
+        expect(Toast.error).toHaveBeenCalledTimes(1);
+        expect((session as any).hbMonitor).toBeUndefined();
+    });
+
+    it('keeps the default heartbeat interval when the Logon carries one that is not a number', async () => {
+        const { session, sent } = await createSession();
+        const logon = createLogon(session);
+        logon.setValue({ EncryptMethod: '0', HeartBtInt: 'soon' });
+        await session.send(logon);
+
+        expect(sent).toHaveLength(1);
+        expect((session as any).hbMonitor.hbInterval).toBe(DEFAULT_HB_INTERVAL);
+        (session as any).hbMonitor.stopHBTimer();
+    });
+
+    it('sends heartbeats while a header field of the profile holds reference text', async () => {
+        // References are not resolved in the header fields of a profile: a missing value there
+        // would stop every message of the session, the heartbeat included.
+        const profile = { ...createProfile(), headerFields: { OnBehalfOfCompID: '{ref:Quote.QuoteID}' } };
+        const { session, sent } = await createSession(profile as any);
+
+        (session as any).sendHB();
+        await until(() => sent.length === 1);
+        expect(tagValue(sent[0], '35')).toEqual(['0']);
+        expect(Toast.error).not.toHaveBeenCalled();
+    });
+
+    it('previews a reference without sending', async () => {
+        const { session } = await createSession();
+        const quote = receiveQuote(session, 1, { QuoteID: 'Q-1' });
+
+        expect(session.resolveMessageRef('{ref:Quote.QuoteID}')).toEqual({ value: 'Q-1', from: quote });
+        expect(session.resolveMessageRef('{ref:Quote.117}').value).toBe('Q-1');
+        expect(session.resolveMessageRef('{ref:Quote.OfferPx}')).toEqual({ failure: 'no_value', from: quote });
+        expect(session.resolveMessageRef('{ref:Quote.NotAField}')).toEqual({ failure: 'unknown_field' });
     });
 });

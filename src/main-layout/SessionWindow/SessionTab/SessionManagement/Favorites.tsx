@@ -166,7 +166,8 @@ export class Favorites extends React.Component<FavoritesProps, FavoritesState> {
                 </Tooltip>
                 <Tooltip title={getIntlMessage("send")}>
                     <Button className="action-btn" disabled={!connected} onClick={() => {
-                        this.props.session.send(msg)
+                        // The session reports a message that it could not send.
+                        this.props.session.send(msg).catch(() => undefined)
                     }} icon={<SendOutlined />}></Button>
                 </Tooltip>
                 <Popover title={getIntlMessage("message", { msg: msg.name })} placement="right"
@@ -272,7 +273,7 @@ export class Favorites extends React.Component<FavoritesProps, FavoritesState> {
                         const msg = editMsg.clone();
                         msg.setValue(data);
                         msg.setHeaderOverrides(headerOverrides);
-                        session.send(msg)
+                        session.send(msg).catch(() => undefined)
                     }} />
             </Drawer>}
         </div>

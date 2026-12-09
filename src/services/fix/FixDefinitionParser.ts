@@ -61,6 +61,8 @@ export class FixDefinitionParser {
     private messageMap = new Map<string, FixComplexType>();
     private messageTypeMap = new Map<string, FixComplexType>();
     private fieldMap = new Map<string, FixFieldDef>();
+    /** The fields by tag number. Filled on first use, once the dictionary is loaded. */
+    private fieldTagMap = new Map<string, FixFieldDef>();
     private componentMap = new Map<string, FixComplexType>();
     private headerFields = new Map<string, { field: FixComplexType | FixField, type: "field" | "component" | "group" }>();
     /** The standard header and trailer as message-like definitions, to decode those parts of a message. */
@@ -202,6 +204,14 @@ export class FixDefinitionParser {
 
     getFieldDef(name: string): FixFieldDef | undefined {
         return this.fieldMap.get(name)
+    }
+
+    getFieldDefByTag(tag: string): FixFieldDef | undefined {
+        if (this.fieldTagMap.size !== this.fieldMap.size) {
+            this.fieldTagMap = new Map(Array.from(this.fieldMap.values()).map(field => [field.number, field]));
+        }
+
+        return this.fieldTagMap.get(tag);
     }
 
     getAllMessageDefs(): FixMessageDef[] {

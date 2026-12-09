@@ -10,10 +10,14 @@ import { IntraTabCommunicator, FixCommMsg } from '../../../../common/IntraTabCom
 import { MessageDiffViewer } from './MessageDiffViewer';
 import { ColDef, GridApi } from 'ag-grid-community';
 import { AgGridReact } from "ag-grid-react";
+import { DirectionIcon, MessageDirection } from 'src/common/DirectionIcon/DirectionIcon';
 
 const getIntlMessage = (msg: string) => {
   return LM.getMessage(`session_message_stream.${msg}`);
 }
+
+/** The first column of the stream: an arrow for a received or a sent message. */
+const DirectionCell = ({ value }: { value: MessageDirection }) => <DirectionIcon direction={value} />;
 
 interface SessoinMessageStreamProps {
   session: BaseClientFixSession;
@@ -49,7 +53,7 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
       columnConfig: [
         {
           label: "", key: 'direction', width: 30, minWidth: 30, maxWidth: 30, sortable: false,
-          pinned: true, headerClassName: "hide-resizer"
+          pinned: true, headerClassName: "hide-resizer", renderer: DirectionCell
         },
         { label: getIntlMessage("message"), key: 'message', flex: 1 },
         { label: getIntlMessage("sequence"), key: 'sequence', width: 130, type: "number" },
@@ -75,9 +79,6 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
   protected getValueGetter = (col: any, params: any) => {
     if (col.type === 'time') {
       return transformDate(params.data[col.key], 'HH:mm:ss:ms');
-    } else if (col.key === 'direction') {
-      const isIn = params.data[col.key] === 'IN';
-      return isIn ? '⬇' : '⬆'
     }
 
     return params.data[col.key];
@@ -210,7 +211,7 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
         direction: {
           filterType: 'text',
           type: 'equals',
-          filter: ["⬇"]
+          filter: ["IN"]
         }
       });
     } else {
@@ -231,7 +232,7 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
         direction: {
           filterType: 'text',
           type: 'equals',
-          filter: ["⬆"]
+          filter: ["OUT"]
         }
       });
     } else {
@@ -289,8 +290,6 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
       cellClassRules: {
         'right-aligned': () => col.type === 'number',
         'direction-cell': () => col.key === 'direction',
-        'in-cell': (params) => col.key === 'direction' && params.value === "⬇",
-        'out-cell': (params) => col.key === 'direction' && params.value === "⬆",
       },
       filter: true,
       filterParams: col.filterParams,
@@ -379,8 +378,6 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
                 cellClassRules={{
                   'right-aligned': () => col.type === 'number',
                   'direction-cell': () => col.key === 'direction',
-                  'in-cell': (params) => col.key === 'direction' && params.value === "⬇",
-                  'out-cell': (params) => col.key === 'direction' && params.value === "⬆",
                 }}
                 cellRenderer={this.getCellRenderer(col)}
                 valueGetter={(params) => this.getValueGetter(col, params)}

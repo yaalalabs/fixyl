@@ -134,6 +134,28 @@ You can select a message to get a preview of it. You can also select two message
 
 ![diff_view_screenshot.jpg](doc_support/diff_view_screenshot.jpg)
 
+#### Actions on a message
+
+Right-click a message in the stream to act on it.
+
+|Action                |Description                                                                                                                                                                                                                                         |
+|----------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+|Send favorite         |Sends one of your favorites at once. Reference values in the favorite are read from the message you clicked. Refer [Values from other messages](#values-from-other-messages). Favorites that read from this type of message are listed first.    |
+|Open favorite         |Opens the favorite in the message form with the values it would send, so you can change it before you send it.                                                                                                                                     |
+|Cancel order          |Opens an `OrderCancelRequest` for the order of the message. Available on every message that carries a `ClOrdID [11]`, for example the order you sent or an execution report you received for it.                                                   |
+|Modify order          |Opens an `OrderCancelReplaceRequest` for the order of the message, in the same way.                                                                                                                                                                 |
+|Edit as new message   |Opens a copy of the message in the message form.                                                                                                                                                                                                    |
+|Copy FIX message      |Copies the raw message with `^A` between the fields, ready to paste into the Raw Data, Msg. Viewer or Msg. Diff form.                                                                                                                               |
+
+A cancel or modify request is filled from the message you clicked:
+
+1. `OrigClOrdID [41]` is the `ClOrdID` of the order as it was sent.
+2. The fields that the request shares with the order are copied.
+3. Variables that the order was sent with (`{incr:name}`, `{get:name}`, `{set:name}`, `{auto-gen}`) are taken over, also from the `Header Overrides`. An order sent with `ClOrdID = {incr:ORD}` gives a request with `OrigClOrdID = ORD_5` and `ClOrdID = {incr:ORD}`, so the request gets the next number. This works from the sent order and from an execution report received for it.
+4. `ClOrdID [11]` and `TransactTime [60]` are set to `{auto-gen}` when the order had no variable there.
+
+Nothing is sent until you press `Send` in the form.
+
 ### Message Preview
 
 This section visualizes a message selected in the message stream. The search field highlights a tag, a field name or a value in the message.
@@ -156,10 +178,36 @@ Following are some noteworthy features of this form:
 1. If you press `Ctrl + F` you will get a search panel for searching through message fields.
 2. The form also supports auto-generated fields. In order to use this, set the value of the field to `{auto-gen}`. Currently, auto generation of values are only supported on FIX fields of type `string`, `char`, `int`, `float`, `utctimestamp`, `monthyear`, `utcdateonly`, and `utctimeonly`. For example, if a date/time field is set to auto generate, the field value would be auto populated with the date always being set to the current date.
 3. The `Header Overrides` section at the top of the form lets you set `OnBehalfOfCompID [115]` and `DeliverToCompID [128]` for that message only. A value entered here replaces the value configured in the profile's `Header Fields` (General tab); an empty field keeps the profile value. The overrides are stored with favorites and scenario input messages, and a raw message that already carries tag 115 or 128 keeps them as well.
+4. The `⋮` button next to a field sets its value to a variable: an auto-generated value, a parameter (refer [Parameters](#parameters)) or a value from another message of the session (refer [Values from other messages](#values-from-other-messages)).
 
 ## Parameters
 
 Global parameters (`Parameters` menu) and session parameters (General tab of a session) can be referenced from any field with `{get:name}`, `{set:name}` and `{incr:name}`. `{incr:name}` appends a counter to the parameter value and increments it each time a field that references it is encoded (once per such field, per sent message). The counter is written to the working directory together with the parameter (`global_params.json` for global parameters, `profiles.json` for session parameters), so it continues where it left off after a restart. Adding a parameter again with the same name resets its counter.
+
+## Values from other messages
+
+A field can take its value from another message of the session at the moment the message is sent. A typical case is a `NewOrderSingle` that carries the `QuoteID` and the price of a `Quote` you received.
+
+Choose `Value from another message…` in the `⋮` menu of a field. The dialog lists the fields of the chosen message with their current values. Choose one and press `Use this value`. The field then shows the reference and the value it would send now.
+
+A reference is a text of this form. You can also type it into a field.
+
+|Reference                                 |Value that is sent                                              |
+|------------------------------------------|----------------------------------------------------------------|
+|`{ref:Quote.QuoteID}`                     |`QuoteID` of the latest `Quote`, sent or received               |
+|`{ref:in:ExecutionReport.OrderID}`        |Received messages only. `out:` reads sent messages only         |
+|`{ref:ExecutionReport[ExecType=F].LastPx}`|Latest `ExecutionReport` that carries `ExecType=F`              |
+|`{ref:Quote.PartyID[2]}`                  |Second `PartyID` of the message, for repeating groups           |
+|`{ref:Quote.5001}`                        |A tag number in place of a field name, also for custom tags     |
+|`{ref:*.ClOrdID}`                         |`ClOrdID` of the message you right-clicked, whatever its type   |
+
+Save a message with references to your favorites to use it again:
+
+1. Sent from the form or from the `Favorites` tab, a reference reads the latest message that fits.
+2. Sent from the right-click menu of the message stream (`Send favorite`, `Open favorite`), a reference reads the message you clicked when that message fits. So one favorite serves "the latest quote" and "exactly this quote".
+3. In the dialog you can also choose `exactly` and one message of the session. The reference then names that message by its sequence number.
+
+The value is taken from the raw message, so header and trailer tags can be read as well. When a reference finds no value, the message is not sent and a notification says which reference failed.
 
 ## Scenario Configuration
 

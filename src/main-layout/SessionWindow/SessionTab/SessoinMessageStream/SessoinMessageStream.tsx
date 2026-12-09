@@ -74,7 +74,7 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
 
   protected getValueGetter = (col: any, params: any) => {
     if (col.type === 'time') {
-      return transformDate(params.data[col.key], 'HH:mm:ss:ms');
+      return transformDate(params.data[col.key], 'HH:mm:ss.SSS');
     } else if (col.key === 'direction') {
       const isIn = params.data[col.key] === 'IN';
       return isIn ? '⬇' : '⬆'

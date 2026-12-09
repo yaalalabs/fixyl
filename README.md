@@ -135,7 +135,7 @@ You can select a message to get a preview of it. You can also select two message
 
 ### Message Preview
 
-This section visualizes a message selected in the message stream. 
+This section visualizes a message selected in the message stream. The search field highlights a tag, a field name or a value in the message.
 
 ![message_preview_screenshot.jpg](doc_support/message_preview_screenshot.jpg)
 

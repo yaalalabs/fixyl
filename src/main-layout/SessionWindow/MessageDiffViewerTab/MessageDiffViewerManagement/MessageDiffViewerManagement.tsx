@@ -11,6 +11,7 @@ import { FixSession } from 'src/services/fix/FixSession';
 import { FileSelect } from 'src/common/FileSelect/FileSelect';
 import { FixVersion } from 'src/services/fix/FixDefs';
 import { GlobalServiceRegistry } from 'src/services/GlobalServiceRegistry';
+import { applyExpectedValuePlaceholders } from './ExpectedValues';
 
 const { Option } = Select;
 const getIntlMessage = (msg: string, opt?: any) => {
@@ -34,68 +35,13 @@ export class MessageDiffViewerManagement extends React.Component<any, MessageDif
         }
     }
 
-    private getMessageData = (data: string, fieldSeparator: string): FixComplexType | undefined => {
+    private getMessageData = (data: string, fieldSeparator: string) => {
         const separator = fieldSeparator ?? "^";
         const processedData = data.replaceAll(separator, SOH);
-        return this.state.session?.decodeFixMessage(processedData)
-    }
-
-    private validateInputValues(expectedValues: any, receviedValues: any): boolean {
-        let ret = expectedValues;
-
-        if (!(expectedValues instanceof Object) || !(receviedValues instanceof Object)) return ret;
-
-        if (expectedValues.constructor !== receviedValues.constructor) return ret;
-
-
-        for (var p in expectedValues) {
-            if (!expectedValues.hasOwnProperty(p)) continue;
-
-            if (!receviedValues.hasOwnProperty(p)) return ret;
-
-            // eslint-disable-next-line
-            if (expectedValues[p] == receviedValues[p]) continue;
-
-            if (typeof expectedValues[p] === "boolean") {
-                if (receviedValues[p] === "Y" || receviedValues[p] === "N") {
-                    continue
-                }
-            }
-
-            if (!expectedValues[p]) {
-                continue;
-            }
-
-            if (typeof expectedValues[p] === "string" && expectedValues[p].trim() === "{ignore}") {
-                ret[p] = receviedValues[p]
-                continue;
-            }
-            
-
-            const getRegex = /\${(.*?)}/g;
-            const match = getRegex.exec(expectedValues[p]);
-            if (match) {
-                const regx = new RegExp(match[1].trim())
-                const receivedMatch = regx.exec(receviedValues[p]);
-                if (receivedMatch) {
-                    ret[p] = receviedValues[p]
-                }
-                continue;
-            }
-
-            if (typeof (expectedValues[p]) !== "object") return ret;
-
-            if (!this.validateInputValues(expectedValues[p], receviedValues[p])) return ret;
-        }
-
-
-        return ret;
-    }
-
-    private compareObjects = (msg1: any, msg2: any): { retMsg1: any, retMsg2: any } => {
-        const retMsg1 = this.validateInputValues(msg1, msg2);
-
-        return { retMsg1, retMsg2: msg2 }
+        const def = this.state.session?.decodeFixMessage(processedData);
+        // Header and trailer are compared as well, not only the body.
+        const wholeMsg = this.state.session?.decodeWholeMessage(processedData, true);
+        return def && wholeMsg ? { def, wholeMsg } : undefined;
     }
 
     private onView = () => {
@@ -114,12 +60,11 @@ export class MessageDiffViewerManagement extends React.Component<any, MessageDif
             return;
         }
 
-        const { retMsg1, retMsg2 } = this.compareObjects(message1.getValueWithHeaders(), message2.getValueWithHeaders())
         this.props.communicator.onMessageSelected({
-            def: message1, session: this.state.session, rawMsg: "", metaData: {
+            def: message1.def, session: this.state.session, rawMsg: "", metaData: {
                 diff: {
-                    msg1: JSON.stringify(retMsg1, null, 2),
-                    msg2: JSON.stringify(retMsg2, null, 2)
+                    msg1: JSON.stringify(applyExpectedValuePlaceholders(message1.wholeMsg, message2.wholeMsg), null, 2),
+                    msg2: JSON.stringify(message2.wholeMsg, null, 2)
                 }
             }
         })

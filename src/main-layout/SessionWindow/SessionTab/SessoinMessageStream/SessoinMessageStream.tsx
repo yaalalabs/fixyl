@@ -172,7 +172,8 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
       this.setState({
         selectedRows: rows.map((row: any) => ({
           def: row.msg,
-          rawMsg: JSON.stringify(row.msg.getValue(), null, 2),
+          // The diff compares header, body and trailer.
+          rawMsg: JSON.stringify(this.props.session.decodeWholeMessage(row.rawMsg) ?? row.msg.getValue(), null, 2),
           session: this.props.session
         })), diffModeEnabled: true
       })

@@ -129,7 +129,7 @@ This section provides an overview of the session and tools required to interact 
 
 This section shows all incoming and outgoing messages of the session. You can filter by `Heartbeat` , `In-coming` and `Out-going` messages.
 
-You can select a message to get a preview of it. You can also select two messages (by selecting while pressing `Ctrl`) and click `View Diff` to compare the selected two messages in the message stream.
+You can select a message to get a preview of it. You can also select two messages (by selecting while pressing `Ctrl`) and click `View Diff` to compare the selected two messages in the message stream. The comparison covers the whole message: header, body and trailer.
 
 ![diff_view_screenshot.jpg](doc_support/diff_view_screenshot.jpg)
 

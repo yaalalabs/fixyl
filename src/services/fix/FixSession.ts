@@ -107,6 +107,8 @@ export abstract class BaseClientFixSession {
         this.autoLoginEnabled = !!this.profile.autoLoginEnabled && !!this.profile.autoLoginMsg;
         this.sequenceResetRequestEnabled = !!this.profile.sequenceResetRequestEnabled;
         this.resendRequestEnabled = !!this.profile.resendRequestEnabled;
+        // Profiles saved before the option existed have no value: test requests stay on.
+        this.testRequestEnabled = this.profile.testRequestEnabled !== false;
         this.sessionParams = this.profile.sessionParams ? this.profile.sessionParams : {};
         this.sessionParamsSnapshot = JSON.stringify(this.sessionParams);
     }
@@ -220,8 +222,11 @@ export abstract class BaseClientFixSession {
         this.hbEnabled = state;
     }
 
+    /** Kept in the profile, so the choice applies from the first heartbeat of the next connection. */
     enableTestRequest(state: boolean) {
         this.testRequestEnabled = state;
+        this.profile.testRequestEnabled = state;
+        this.updateProfile();
     }
 
     enableAutoLogin(state: boolean, preferedLoginMsg: any) {
@@ -510,6 +515,9 @@ export abstract class BaseClientFixSession {
 
     protected sendTestRequest = () => {
         if (!this.testRequestEnabled) {
+            // The heartbeat timer calls this instead of sending a heartbeat on the tick where the
+            // counterparty has been silent. Without a test request the heartbeat is still due.
+            this.sendHB();
             return;
         }
 
@@ -575,6 +583,11 @@ export abstract class BaseClientFixSession {
 
         decoded.msg.setHeaderOverrides(decoded.headerOverrides);
         return decoded.msg;
+    }
+
+    /** Header, body and trailer of a wire message, for the views that compare whole messages. */
+    public decodeWholeMessage = (msg: string, keysWithTagNumbers = false) => {
+        return this.parser.decodeWholeMessage(msg, keysWithTagNumbers);
     }
 }
 

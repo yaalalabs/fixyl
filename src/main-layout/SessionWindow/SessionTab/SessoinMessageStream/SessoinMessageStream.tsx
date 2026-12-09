@@ -1,4 +1,4 @@
-import { ClearOutlined, SwapOutlined, WechatOutlined, MoreOutlined, DiffOutlined } from '@ant-design/icons';
+import { ClearOutlined, SwapOutlined, WechatOutlined, MoreOutlined, DiffOutlined, MessageOutlined } from '@ant-design/icons';
 import { Switch, Form, Button, Tooltip, Checkbox, Popover, } from 'antd';
 import React from 'react';
 import { BaseClientFixSession, FixSession, FixSessionEventType } from 'src/services/fix/FixSession';
@@ -8,16 +8,23 @@ import { transformDate } from 'src/utils/utils';
 import { Subscription } from 'rxjs';
 import { IntraTabCommunicator, FixCommMsg } from '../../../../common/IntraTabCommunicator';
 import { MessageDiffViewer } from './MessageDiffViewer';
-import { ColDef, GridApi } from 'ag-grid-community';
+import { ColDef, GridApi, IRowNode } from 'ag-grid-community';
 import { AgGridReact } from "ag-grid-react";
+import { DirectionIcon, MessageDirection } from 'src/common/DirectionIcon/DirectionIcon';
 
 const getIntlMessage = (msg: string) => {
   return LM.getMessage(`session_message_stream.${msg}`);
 }
 
+/** The first column of the stream: an arrow for a received or a sent message. */
+const DirectionCell = ({ value }: { value: MessageDirection }) => <DirectionIcon direction={value} />;
+
 interface SessoinMessageStreamProps {
   session: BaseClientFixSession;
   communicator: IntraTabCommunicator;
+  /** False while the Message View pane next to the stream is closed. */
+  messageViewVisible?: boolean;
+  onShowMessageView?: () => void;
 }
 
 
@@ -38,9 +45,18 @@ interface SessoinMessageStreamState {
 
 export class SessoinMessageStream extends React.Component<SessoinMessageStreamProps, SessoinMessageStreamState> {
   protected gridApi?: GridApi;
+  /**
+   * Options handed to the grid keep their identity between renders. The grid applies an option
+   * again whenever it gets a new object, and a redraw between mouse down and mouse up replaces
+   * the cell, so the click that selects the row is lost.
+   */
+  private columnDefs: ColDef[];
   private sessionSub?: Subscription;
   private ref: any = React.createRef();
   private resizeObserver: any;
+  private followEndTimer?: any;
+  private arrivals = 0;
+  private displayedRows = 0;
 
   constructor(props: any) {
     super(props);
@@ -49,7 +65,7 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
       columnConfig: [
         {
           label: "", key: 'direction', width: 30, minWidth: 30, maxWidth: 30, sortable: false,
-          pinned: true, headerClassName: "hide-resizer"
+          pinned: true, headerClassName: "hide-resizer", renderer: DirectionCell
         },
         { label: getIntlMessage("message"), key: 'message', flex: 1 },
         { label: getIntlMessage("sequence"), key: 'sequence', width: 130, type: "number" },
@@ -66,6 +82,8 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
       minimizedMode: false,
       showSideBySideModal: false
     }
+
+    this.columnDefs = this.getColDef(this.state.columnConfig);
   }
 
   protected getCellRenderer = (col: any) => {
@@ -75,9 +93,6 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
   protected getValueGetter = (col: any, params: any) => {
     if (col.type === 'time') {
       return transformDate(params.data[col.key], 'HH:mm:ss:ms');
-    } else if (col.key === 'direction') {
-      const isIn = params.data[col.key] === 'IN';
-      return isIn ? '⬇' : '⬆'
     }
 
     return params.data[col.key];
@@ -86,6 +101,8 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
   protected onGridReady = (params: any): void => {
     this.gridApi = params.api;
   }
+
+  private getRowId = ({ data }: any) => data.id;
 
   componentDidMount() {
     this.subscribeSession()
@@ -100,19 +117,62 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
     this.sessionSub = this.props.session.getFixEventObservable().subscribe(event => {
       const data = this.getDataFromEvent(event)
       if (data) {
-
-        const addedRow = this.gridApi?.applyTransaction({
+        this.gridApi?.applyTransaction({
           add: [data]
         })
-
-        if (this.state.scrollLocked) {
-          setTimeout(() => {
-            addedRow?.add[0].rowIndex && this.gridApi?.ensureIndexVisible(addedRow?.add[0].rowIndex, 'bottom');
-          }, 0)
-        }
-
       }
     })
+  }
+
+  /**
+   * Keeps the newest message in view while "Scroll lock" is on. It follows the newest displayed
+   * row rather than the row that was just added: a row hidden by a filter has no position, and
+   * rows added while the pane was not on screen could not be scrolled to at that time.
+   */
+  private followEnd = () => {
+    if (!this.state.scrollLocked || this.followEndTimer) {
+      return;
+    }
+
+    // Deferred so that a burst of messages scrolls once, after the grid has positioned the rows.
+    this.followEndTimer = setTimeout(() => {
+      this.followEndTimer = undefined;
+      const api = this.gridApi;
+      const lastIndex = (api?.getDisplayedRowCount() ?? 0) - 1;
+      if (!api || !this.state.scrollLocked || lastIndex < 0) {
+        return;
+      }
+
+      if (!api.getColumnState().some(column => !!column.sort)) {
+        // In the order of arrival the newest message is the last row.
+        api.ensureIndexVisible(lastIndex, 'bottom');
+        return;
+      }
+
+      // Sorted by a column, the newest message can be anywhere: at the top when the time descends.
+      let newest = undefined as IRowNode | undefined;
+      api.forEachNodeAfterFilterAndSort(node => {
+        if (!newest || node.data.arrival > newest.data.arrival) {
+          newest = node;
+        }
+      });
+      if (newest) {
+        api.ensureNodeVisible(newest);
+      }
+    }, 0);
+  }
+
+  /**
+   * The grid reports every refresh of its rows, also one that shows the same rows again. Only a
+   * change of the rows on display moves the view: a message that a filter hides, or a refresh
+   * without new rows, leaves it where the user has scrolled to.
+   */
+  private onModelUpdated = () => {
+    const displayedRows = this.gridApi?.getDisplayedRowCount() ?? 0;
+    if (displayedRows !== this.displayedRows) {
+      this.displayedRows = displayedRows;
+      this.followEnd();
+    }
   }
 
   private getDataFromEvent(event: any) {
@@ -123,7 +183,9 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
       return {
         direction: data.direction, message: data.msg.name,
         length: data.length, time: data.timestamp, msg: data.msg,
-        rawMsg: data.fixMsg, sequence: data.sequence, id
+        rawMsg: data.fixMsg, sequence: data.sequence, id,
+        // Counts the rows as they come in. Timestamps do not tell the order: they repeat.
+        arrival: this.arrivals++
       }
 
     }
@@ -140,6 +202,7 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
   componentWillUnmount() {
     this.sessionSub?.unsubscribe();
     this.resizeObserver?.disconnect();
+    clearTimeout(this.followEndTimer);
   }
 
   private onResizeObserver() {
@@ -156,23 +219,33 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
       } else {
         this.setState({ minimizedMode: false });
       }
+
+      if (width > 0) {
+        // The pane is back on screen (its tab was selected again) or was resized.
+        this.followEnd();
+      }
     });
 
     this.resizeObserver.observe(this.ref.current);
   }
 
-  private onRowSelected = (event: any) => {
-    const node = this.gridApi?.getDisplayedRowAtIndex(event.rowIndex);
+  /** The focused row is the one the Message View shows. It follows the mouse and the arrow keys. */
+  private onRowFocused = (event: { rowIndex: number | null }) => {
+    const node = event.rowIndex === null ? undefined : this.gridApi?.getDisplayedRowAtIndex(event.rowIndex);
 
     this.setState({ selectedRow: node?.data });
     this.props.communicator.onMessageSelected({ def: node?.data.msg as any, session: this.props.session, rawMsg: node?.data.rawMsg });
+  }
 
+  /** Two selected rows can be compared. Rows are selected by the click, which comes after the focus. */
+  private onSelectionChanged = () => {
     const rows = this.gridApi?.getSelectedRows();
     if (rows?.length === 2) {
       this.setState({
         selectedRows: rows.map((row: any) => ({
           def: row.msg,
-          rawMsg: JSON.stringify(row.msg.getValue(), null, 2),
+          // The diff compares header, body and trailer.
+          rawMsg: JSON.stringify(this.props.session.decodeWholeMessage(row.rawMsg) ?? row.msg.getValue(), null, 2),
           session: this.props.session
         })), diffModeEnabled: true
       })
@@ -210,7 +283,7 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
         direction: {
           filterType: 'text',
           type: 'equals',
-          filter: ["⬇"]
+          filter: ["IN"]
         }
       });
     } else {
@@ -231,7 +304,7 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
         direction: {
           filterType: 'text',
           type: 'equals',
-          filter: ["⬆"]
+          filter: ["OUT"]
         }
       });
     } else {
@@ -243,7 +316,7 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
   }
 
   private onScrollLockChanged = (e: any) => {
-    this.setState({ scrollLocked: e.target.checked })
+    this.setState({ scrollLocked: e.target.checked }, this.followEnd)
   }
 
   private onClear = () => {
@@ -289,8 +362,6 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
       cellClassRules: {
         'right-aligned': () => col.type === 'number',
         'direction-cell': () => col.key === 'direction',
-        'in-cell': (params) => col.key === 'direction' && params.value === "⬇",
-        'out-cell': (params) => col.key === 'direction' && params.value === "⬆",
       },
       filter: true,
       filterParams: col.filterParams,
@@ -301,7 +372,7 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
   }
 
   render() {
-    const { columnConfig, diffModeEnabled, selectedRows, input,
+    const { diffModeEnabled, selectedRows, input,
       output, hb, showDiffModal, showSideBySideModal, scrollLocked, minimizedMode } = this.state;
 
     return <div className="session-message-stream-wrapper" ref={this.ref}>
@@ -337,20 +408,25 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
               </div>
             </Popover>
           </div>}
+          {this.props.messageViewVisible === false && <Tooltip title={getIntlMessage("show_message_view")}>
+            <Button shape="circle" className="show-message-view-btn" onClick={this.props.onShowMessageView} icon={<MessageOutlined />}></Button>
+          </Tooltip>}
         </Form>
       </div>
       <div className="body">
         <div className="ag-theme-alpine message-table" >
           <AgGridReact
             onGridReady={this.onGridReady}
+            onModelUpdated={this.onModelUpdated}
+            onSortChanged={this.followEnd}
             rowData={this.state.rowData}
             suppressMenuHide={false}
             animateRows
             rowSelection="multiple"
-            detailCellRendererParams={{ refreshStrategy: 'everything' }}
-            onCellFocused={this.onRowSelected}
-            getRowId={({ data }: any) => data.id}
-            columnDefs={this.getColDef(columnConfig)}
+            onCellFocused={this.onRowFocused}
+            onSelectionChanged={this.onSelectionChanged}
+            getRowId={this.getRowId}
+            columnDefs={this.columnDefs}
           />
           {/* <AgGridReact
             modules={AllCommunityModules}
@@ -379,8 +455,6 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
                 cellClassRules={{
                   'right-aligned': () => col.type === 'number',
                   'direction-cell': () => col.key === 'direction',
-                  'in-cell': (params) => col.key === 'direction' && params.value === "⬇",
-                  'out-cell': (params) => col.key === 'direction' && params.value === "⬆",
                 }}
                 cellRenderer={this.getCellRenderer(col)}
                 valueGetter={(params) => this.getValueGetter(col, params)}

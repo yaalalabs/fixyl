@@ -81,6 +81,7 @@ Once this form is opened, you should enter the following information of the targ
 |IP Address          |IP address of the target server                         |
 |Port                |Port address of the target server                       |
 |HB Interval         |Heartbeat interval for the session                      |
+|Enable test requests|Send a TestRequest when the counterparty stays silent for a heartbeat interval. Turn it off to send heartbeats only|
 |SenderCompId        |Username to use for the login and sender identification |
 |Password            |Password of the above user to use for login             |
 |TargetCompId        |Target system/firm identification                       |
@@ -119,7 +120,7 @@ This section provides an overview of the session and tools required to interact 
 
 |Section     |Description                                                                                                                                                                                                                                                                                                                                                                                                      |Screenshot                                                                      |
 |------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------|
-|General     |Provides basic information on the FIX session, such as connection details and the status. It also provides the functionality to `connect` and `disconnect` the session.                                                                                                                                                                                                                                          |![general_section_screenshot.jpg](doc_support/general_section_screenshot.jpg)   |
+|General     |Provides basic information on the FIX session, such as connection details and the status. It also provides the functionality to `connect` and `disconnect` the session, and switches for heartbeats, test requests, resend requests and auto login.                                                                                                                                                                                                                                          |![general_section_screenshot.jpg](doc_support/general_section_screenshot.jpg)   |
 |New Message |Use this to send a new message through your FIX session. A message definition can be found using the dropdown menu (which supports auto complete). Selecting a message definition will prompt a form to fill the relevant fields before sending the message. You can also add the message you have saved to your favorites for later use. Refer [FIX Message Form](#fix-message-form) for more information. |                                                                                |
 |Raw Data    |This is another way of sending a message. If you have a raw FIX message with printable field separators, use this tab to send it.                                                                                                                                                                                                                                                                                |![raw_data_section_screenshot.jpg](doc_support/raw_data_section_screenshot.jpg) |
 |Favorites   |All the favorites that you have saved previously are listed here. You can select a saved favorite message and send it.                                                                                                                                                                                                                                                                                             |![favorite_section_screenshot.jpg](doc_support/favorite_section_screenshot.jpg) |
@@ -127,15 +128,15 @@ This section provides an overview of the session and tools required to interact 
 
 ### Message Stream
 
-This section shows all incoming and outgoing messages of the session. You can filter by `Heartbeat` , `In-coming` and `Out-going` messages.
+This section shows all incoming and outgoing messages of the session. You can filter by `Heartbeat` , `In-coming` and `Out-going` messages. While `Scroll lock` is checked, the stream follows the newest message. Uncheck it to stay at the message you are reading.
 
-You can select a message to get a preview of it. You can also select two messages (by selecting while pressing `Ctrl`) and click `View Diff` to compare the selected two messages in the message stream.
+You can select a message to get a preview of it. You can also select two messages (by selecting while pressing `Ctrl`) and click `View Diff` to compare the selected two messages in the message stream. The comparison covers the whole message: header, body and trailer.
 
 ![diff_view_screenshot.jpg](doc_support/diff_view_screenshot.jpg)
 
 ### Message Preview
 
-This section visualizes a message selected in the message stream. 
+This section visualizes a message selected in the message stream. The search field highlights a tag, a field name or a value in the message.
 
 ![message_preview_screenshot.jpg](doc_support/message_preview_screenshot.jpg)
 
@@ -143,6 +144,8 @@ Each message is shown in two formats.
 
 1. Decoded format where fields are shown in a tabular manner.
 2. Raw format where raw data of the message is shown. Raw data of the message can be copied by clicking on this section.
+
+The preview can be closed with the `X` in its title bar. The message stream and the session management pane then share its space. The `Show Message View` button in the title bar of the message stream brings it back.
 
 ## FIX Message Form
 
@@ -190,6 +193,7 @@ Once this form is opened, you should enter the following information of the targ
 |Name                |Name of the profile                                     |
 |Port                |Port address of the target server                       |
 |HB Interval         |Heartbeat interval for the session                      |
+|Enable test requests|Send a TestRequest when the counterparty stays silent for a heartbeat interval. Turn it off to send heartbeats only|
 |SenderCompId        |Username to use for the login and sender identification |
 |TargetCompId        |Target system/firm identification                       |
 |Fix Version         |Fix 4 or Fix 5                                          |

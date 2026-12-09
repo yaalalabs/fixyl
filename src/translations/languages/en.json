@@ -27,6 +27,8 @@
 		"new_profile_title": "Add New Client Profile",
 		"edit_profile_title": "Edit Client Profile",
 		"hb_interval": "HB Interval",
+		"test_request_enabled": "Enable test requests",
+		"test_request_enabled_hint": "When the counterparty stays silent for a heartbeat interval, a TestRequest (35=1) is sent. Turn this off to keep sending heartbeats only.",
 		"target_comp": "Target",
 		"sender_comp": "Sender",
 		"username": "Username",
@@ -145,6 +147,7 @@
 	},
 	"session_message_view": {
 		"title": "Message View",
+		"close": "Close Message View",
 		"search": "Search Field",
 		"message": "Message: { msg }",
 		"tag": "Tag",
@@ -157,6 +160,7 @@
 	"session_message_stream": {
 		"hide_hb": "HBs",
 		"title": "Message Stream",
+		"show_message_view": "Show Message View",
 		"message": "Messages",
 		"sequence": "Sequence",
 		"time": "Time",
@@ -286,6 +290,8 @@
 		"new_profile_title": "New Server Profile",
 		"port": "Port",
 		"hb_interval": "HB Interval",
+		"test_request_enabled": "Enable test requests",
+		"test_request_enabled_hint": "When the counterparty stays silent for a heartbeat interval, a TestRequest (35=1) is sent. Turn this off to keep sending heartbeats only.",
 		"target_comp": "Target",
 		"sender_comp": "Sender",
 		"save_profile": "Save this server profile",

@@ -332,3 +332,68 @@ describe('FixSession auto-login initiator vs acceptor', () => {
         session.destroy();
     });
 });
+
+describe('FixSession test request setting', () => {
+    beforeEach(() => {
+        mocks.profileService.addOrEditProfile.mockClear();
+    });
+
+    it('is on for profiles saved before the setting existed and follows the profile otherwise', async () => {
+        const legacy = await createSession();
+        expect(legacy.session.isTestRequestEnabled()).toBe(true);
+
+        const disabled = await createSession({ ...createProfile(), testRequestEnabled: false } as any);
+        expect(disabled.session.isTestRequestEnabled()).toBe(false);
+
+        const enabled = await createSession({ ...createProfile(), testRequestEnabled: true } as any);
+        expect(enabled.session.isTestRequestEnabled()).toBe(true);
+    });
+
+    it('stores the choice in the profile so the next connection starts with it', async () => {
+        const { session, profile } = await createSession();
+
+        session.enableTestRequest(false);
+        expect((profile as any).testRequestEnabled).toBe(false);
+        expect(mocks.profileService.addOrEditProfile).toHaveBeenCalledWith(profile);
+        expect(new FixSession(profile as any).isTestRequestEnabled()).toBe(false);
+
+        session.enableTestRequest(true);
+        expect((profile as any).testRequestEnabled).toBe(true);
+        expect(new FixSession(profile as any).isTestRequestEnabled()).toBe(true);
+    });
+
+    it('sends a TestRequest on a silent interval when enabled and a Heartbeat when disabled', async () => {
+        const { session, sent } = await createSession();
+
+        (session as any).sendTestRequest();
+        await until(() => sent.length === 1);
+        expect(tagValue(sent[0], '35')).toEqual(['1']);
+        expect(tagValue(sent[0], '112')).toEqual(['1']);
+
+        session.enableTestRequest(false);
+        (session as any).sendTestRequest();
+        await until(() => sent.length === 2);
+        expect(tagValue(sent[1], '35')).toEqual(['0']);
+        expect(tagValue(sent[1], '112')).toEqual([]);
+
+        session.enableHB(false);
+        (session as any).sendTestRequest();
+        await new Promise(resolve => setTimeout(resolve, 20));
+        expect(sent).toHaveLength(2);
+    });
+
+    it('keeps the choice in memory for acceptor-side sessions, which share the server profile', async () => {
+        const profile: any = {
+            name: 'server-profile', type: 'SERVER', port: 9876, senderCompId: 'SERVER', targetCompId: 'CLIENT',
+            dictionaryLocation: MINIMAL_FIX44_PATH, fixVersion: FixVersion.FIX_4, testRequestEnabled: false,
+        };
+        const socket = { write: vi.fn(), end: vi.fn(), getSocketEventObservable: () => new Subject<any>().asObservable() };
+
+        const first = new ServerSideFixClientSession(profile, socket as any);
+        expect(first.isTestRequestEnabled()).toBe(false);
+
+        first.enableTestRequest(true);
+        expect(mocks.profileService.addOrEditProfile).not.toHaveBeenCalled();
+        expect(new ServerSideFixClientSession(profile, socket as any).isTestRequestEnabled()).toBe(true);
+    });
+});

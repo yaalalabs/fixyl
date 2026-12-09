@@ -544,6 +544,25 @@ export class FixDefinitionParser {
     }
 
     /**
+     * Reads a wire message with the definition of another message type. The result is a new
+     * message of that type which holds the fields that both types define, e.g. the start of a
+     * cancel request for an order or for one of its execution reports.
+     */
+    projectMessage(msg: string, targetName: string): FixComplexType | undefined {
+        const targetDef = this.messageMap.get(targetName);
+        if (!targetDef) {
+            return undefined;
+        }
+
+        const fields = msg.split(SOH).filter(field => field !== "" && !!targetDef.getFieldForId(splitField(field)[0]));
+        // The empty field ends a repeating group that is still open.
+        const { data } = this.decodeInternals(targetDef, [...fields, ""]);
+        const ret = targetDef.clone();
+        ret.setValue(data);
+        return ret;
+    }
+
+    /**
      * Decodes header, body and trailer of a wire message.
      * @param keysWithTagNumbers names the fields "Name[tag]", as getValueWithHeaders() does
      */

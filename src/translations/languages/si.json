@@ -115,7 +115,9 @@
 		"fav_delete_success_title": "ප්‍රියතම මකාදැමීම",
 		"fav_delete_success": "{ name } සාර්ථකව මකා ඇත ",
 		"fav_delete_failed_title": "ප්‍රියතම මකාදැමීම",
-		"fav_delete_failed": "ප්‍රියතමය මකා දැමීමේදී දෝෂයක් සිදු විය"
+		"fav_delete_failed": "ප්‍රියතමය මකා දැමීමේදී දෝෂයක් සිදු විය",
+		"compose_title": "{ title }: { msg }",
+		"compose_context": "From"
 	},
 	"session_message_view": {
 		"title": "පණිවිඩ දසුන",
@@ -141,7 +143,16 @@
 		"side_by_side": "Side By Side",
 		"diff": "වෙනස බලන්න",
 		"scroll_lock": "Scroll lock",
-		"clear": "Clear"
+		"clear": "Clear",
+		"menu_send_template": "Send favorite",
+		"menu_open_template": "Open favorite",
+		"menu_no_templates": "No favorites saved yet",
+		"menu_templates_with_message": "With values of this message",
+		"menu_templates_others": "Other favorites",
+		"menu_cancel": "Cancel order",
+		"menu_replace": "Modify order",
+		"menu_resend": "Edit as new message",
+		"menu_copy": "Copy FIX message"
 	},
 	"working_dir_selector": {
 		"title": "වැඩ කරන නාමාවලියක් තෝරන්න",

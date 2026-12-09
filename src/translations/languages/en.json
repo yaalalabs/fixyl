@@ -143,7 +143,9 @@
 		"fav_delete_success_title": "Favorite Deletion",
 		"fav_delete_success": "{ name } has been deleted successfully ",
 		"fav_delete_failed_title": "Favorite Deletion",
-		"fav_delete_failed": "Error occurred whilte deleting the favorite"
+		"fav_delete_failed": "Error occurred whilte deleting the favorite",
+		"compose_title": "{ title }: { msg }",
+		"compose_context": "From"
 	},
 	"session_message_view": {
 		"title": "Message View",
@@ -170,7 +172,16 @@
 		"diff": "View Diff",
 		"scroll_lock": "Scroll lock",
 		"side_by_side": "Side By Side Viewer",
-		"clear": "Clear"
+		"clear": "Clear",
+		"menu_send_template": "Send favorite",
+		"menu_open_template": "Open favorite",
+		"menu_no_templates": "No favorites saved yet",
+		"menu_templates_with_message": "With values of this message",
+		"menu_templates_others": "Other favorites",
+		"menu_cancel": "Cancel order",
+		"menu_replace": "Modify order",
+		"menu_resend": "Edit as new message",
+		"menu_copy": "Copy FIX message"
 	},
 	"working_dir_selector": {
 		"title": "Select a working directory",

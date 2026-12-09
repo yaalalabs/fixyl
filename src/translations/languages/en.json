@@ -203,7 +203,8 @@
 		"get": "Capture a value",
 		"set": "Set a captured value",
 		"incr": "Increament and set a captured value",
-		"clear": "Clear"
+		"clear": "Clear",
+		"ref": "Value from another message…"
 	},
 	"fix_session": {
 		"msg_disconnect": "Session disconnected { name } : { ip }",
@@ -379,6 +380,30 @@
 		"failure_no_context": "It reads from the message that is right-clicked in the message stream, and there is none",
 		"failure_no_message": "The session has no such message yet",
 		"failure_unknown_field": "The dictionary has no field with this name",
-		"failure_no_value": "The message does not carry this field"
+		"failure_no_value": "The message does not carry this field",
+		"preview": "Sends { value }, read from",
+		"picker_title": "Value from another message",
+		"picker_ok": "Use this value",
+		"picker_message": "Message",
+		"picker_message_placeholder": "Choose a message type",
+		"picker_any_message": "The right-clicked message, whatever its type",
+		"picker_in_session": "In this session",
+		"picker_in_dictionary": "Other message types",
+		"picker_from": "Read from",
+		"picker_latest": "the latest { msg }",
+		"picker_exact": "exactly",
+		"picker_exact_placeholder": "Choose a message",
+		"picker_hint_latest": "A { msg } that you right-click in the message stream is read instead of the latest one when you send from its menu.",
+		"picker_hint_exact": "Always this one message of the session.",
+		"picker_hint_any": "For messages that are sent from the right-click menu of the message stream.",
+		"picker_search": "Find a field by name, tag or value",
+		"picker_no_fields": "No fields",
+		"picker_field": "Field",
+		"picker_value": "Value",
+		"picker_value_in": "Value in",
+		"picker_reference": "Reference",
+		"picker_choose_field": "Choose a field, or type a reference.",
+		"picker_no_value_yet": "No value at the moment: { reason }",
+		"picker_cancel": "Cancel"
 	}
 }

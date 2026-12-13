@@ -401,6 +401,16 @@ export class FixDefinitionParser {
             parentDef: FixComplexType, parentDataObj: any, parentDataWithHeaderObj: any
         }[] = [];
 
+        // The entry's first item, a field or a nested group, starts a new entry of the innermost open group
+        const startEntryIfFirst = (name: string) => {
+            const currentGroup = currentGroupStack[currentGroupStack.length - 1];
+            if (currentGroup?.currentRepetitionField === name) {
+                currentData = {};
+                currentDataWithHeaders = {};
+                currentGroup.value.push({ data: currentData, dataWithHeaders: currentDataWithHeaders })
+            }
+        }
+
         fields.forEach(inst => {
             let keyValuePair = inst.split('=');
             const fieldId = keyValuePair[0];
@@ -435,6 +445,7 @@ export class FixDefinitionParser {
                 case "group": {
                     const groupDef = fieldDef.field;
                     if (groupDef) {
+                        startEntryIfFirst(fieldDef.name);
                         currentGroupStack.push({
                             def: groupDef, len: Number(fieldValue), value: [] as any,
                             currentRepetitionField: groupDef.getFirstWireFieldName(),
@@ -450,15 +461,7 @@ export class FixDefinitionParser {
                     break;
                 }
                 case "field": {
-                    if (currentGroupStack.length > 0) {
-                        const currentGroup = currentGroupStack[currentGroupStack.length - 1]
-                        if (currentGroup.currentRepetitionField === fieldDef.name) {
-                            currentData = {};
-                            currentDataWithHeaders = {};
-                            currentGroup.value.push({ data: currentData, dataWithHeaders: currentDataWithHeaders })
-                        }
-                    }
-
+                    startEntryIfFirst(fieldDef.name);
                     currentData[fieldDef.name] = fieldValue
                     currentDataWithHeaders[`${fieldDef.name}[${fieldId}]`] = fieldValue;
                 } break;

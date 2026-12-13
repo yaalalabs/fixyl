@@ -56,6 +56,29 @@ describe('FixDefinitionParser with the minimal FIX 4.4 dictionary', () => {
     });
 });
 
+describe('group entries that open with a nested group', () => {
+    let parser: FixDefinitionParser;
+
+    beforeAll(async () => {
+        parser = await createTestParser();
+    });
+
+    it('decodes each entry, starting a new one at the nested group', () => {
+        const wire = ['8=FIX.4.4', '9=0', '35=R', '34=1', '49=S', '56=T', '52=20260908-10:00:00.000', '131=Q1', '146=2',
+            '711=1', '311=[N/A]', '309=GB00B24FF097', '54=2', '38=100',
+            '711=1', '311=[N/A]', '309=GB0378331005', '54=1', '10=000', ''].join(SOH);
+
+        const decoded = parser.decodeFixMessage(wire)!;
+        expect(decoded.msg.getValue()).toEqual({
+            QuoteReqID: 'Q1',
+            NoRelatedSym: [
+                { NoUnderlyings: [{ UnderlyingSymbol: '[N/A]', UnderlyingSecurityID: 'GB00B24FF097' }], Side: '2', OrderQty: '100' },
+                { NoUnderlyings: [{ UnderlyingSymbol: '[N/A]', UnderlyingSecurityID: 'GB0378331005' }], Side: '1' },
+            ],
+        });
+    });
+});
+
 describe('message-level header fields on decode', () => {
     let parser: FixDefinitionParser;
 

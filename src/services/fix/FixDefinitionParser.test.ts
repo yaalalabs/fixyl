@@ -77,6 +77,25 @@ describe('group entries that open with a nested group', () => {
             ],
         });
     });
+
+    it('starts an entry whose expected first item is missing', () => {
+        const wire = ['8=FIX.4.4', '9=0', '35=R', '34=1', '49=S', '56=T', '52=20260908-10:00:00.000', '131=Q1', '146=1',
+            '54=2', '38=100', '10=000', ''].join(SOH);
+
+        expect(parser.decodeFixMessage(wire)!.msg.getValue()).toEqual({
+            QuoteReqID: 'Q1',
+            NoRelatedSym: [{ Side: '2', OrderQty: '100' }],
+        });
+    });
+
+    it('keeps groups still open when the input ends', () => {
+        const wire = ['35=R', '131=Q1', '146=1', '711=1', '311=X'].join(SOH);
+
+        expect(parser.decodeFixMessage(wire)!.msg.getValue()).toEqual({
+            QuoteReqID: 'Q1',
+            NoRelatedSym: [{ NoUnderlyings: [{ UnderlyingSymbol: 'X' }] }],
+        });
+    });
 });
 
 describe('message-level header fields on decode', () => {

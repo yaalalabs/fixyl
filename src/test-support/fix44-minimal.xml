@@ -70,6 +70,18 @@
         <field name="PartyRole" required="N"/>
       </group>
     </message>
+    <message name="QuoteRequest" msgtype="R" msgcat="app">
+      <field name="QuoteReqID" required="Y"/>
+      <!-- Each NoRelatedSym entry opens with a nested group, as the BPX repo Quote Request does -->
+      <group name="NoRelatedSym" required="Y">
+        <group name="NoUnderlyings" required="Y">
+          <field name="UnderlyingSymbol" required="Y"/>
+          <field name="UnderlyingSecurityID" required="N"/>
+        </group>
+        <field name="Side" required="N"/>
+        <field name="OrderQty" required="N"/>
+      </group>
+    </message>
     <message name="ExecutionReport" msgtype="8" msgcat="app">
       <field name="OrderID" required="Y"/>
       <field name="ClOrdID" required="N"/>
@@ -129,12 +141,16 @@
     <field number="122" name="OrigSendingTime" type="UTCTIMESTAMP"/>
     <field number="123" name="GapFillFlag" type="BOOLEAN"/>
     <field number="128" name="DeliverToCompID" type="STRING"/>
+    <field number="131" name="QuoteReqID" type="STRING"/>
     <field number="141" name="ResetSeqNumFlag" type="BOOLEAN"/>
+    <field number="146" name="NoRelatedSym" type="NUMINGROUP"/>
     <field number="150" name="ExecType" type="CHAR">
       <value enum="0" description="NEW"/>
       <value enum="F" description="TRADE"/>
     </field>
     <field number="36" name="NewSeqNo" type="SEQNUM"/>
+    <field number="309" name="UnderlyingSecurityID" type="STRING"/>
+    <field number="311" name="UnderlyingSymbol" type="STRING"/>
     <field number="447" name="PartyIDSource" type="CHAR"/>
     <field number="448" name="PartyID" type="STRING"/>
     <field number="452" name="PartyRole" type="INT"/>
@@ -144,5 +160,6 @@
     <field number="627" name="NoHops" type="NUMINGROUP"/>
     <field number="628" name="HopCompID" type="STRING"/>
     <field number="629" name="HopSendingTime" type="UTCTIMESTAMP"/>
+    <field number="711" name="NoUnderlyings" type="NUMINGROUP"/>
   </fields>
 </fix>

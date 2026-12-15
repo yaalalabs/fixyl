@@ -51,6 +51,11 @@
         }
     }
 
+    mark {
+        // A match is marked in place: no padding that would push the text around it.
+        padding: 0;
+    }
+
     .raw-message-wrapper {
         display: flex;
         flex-direction: column;
@@ -64,7 +69,8 @@
         }
 
         .raw-msg {
-            display: flex;
+            // A block: in a flex box every marked search match would become a column of its own.
+            display: block;
             position: relative;
             cursor: pointer;
             color: var(--text-color);

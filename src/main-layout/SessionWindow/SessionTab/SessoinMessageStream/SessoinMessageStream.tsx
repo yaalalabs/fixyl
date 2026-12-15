@@ -38,6 +38,12 @@ interface SessoinMessageStreamState {
 
 export class SessoinMessageStream extends React.Component<SessoinMessageStreamProps, SessoinMessageStreamState> {
   protected gridApi?: GridApi;
+  /**
+   * Options handed to the grid keep their identity between renders. The grid applies an option
+   * again whenever it gets a new object, and a redraw between mouse down and mouse up replaces
+   * the cell, so the click that selects the row is lost.
+   */
+  private columnDefs: ColDef[];
   private sessionSub?: Subscription;
   private ref: any = React.createRef();
   private resizeObserver: any;
@@ -66,6 +72,8 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
       minimizedMode: false,
       showSideBySideModal: false
     }
+
+    this.columnDefs = this.getColDef(this.state.columnConfig);
   }
 
   protected getCellRenderer = (col: any) => {
@@ -86,6 +94,8 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
   protected onGridReady = (params: any): void => {
     this.gridApi = params.api;
   }
+
+  private getRowId = ({ data }: any) => data.id;
 
   componentDidMount() {
     this.subscribeSession()
@@ -161,12 +171,16 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
     this.resizeObserver.observe(this.ref.current);
   }
 
-  private onRowSelected = (event: any) => {
-    const node = this.gridApi?.getDisplayedRowAtIndex(event.rowIndex);
+  /** The focused row is the one the Message View shows. It follows the mouse and the arrow keys. */
+  private onRowFocused = (event: { rowIndex: number | null }) => {
+    const node = event.rowIndex === null ? undefined : this.gridApi?.getDisplayedRowAtIndex(event.rowIndex);
 
     this.setState({ selectedRow: node?.data });
     this.props.communicator.onMessageSelected({ def: node?.data.msg as any, session: this.props.session, rawMsg: node?.data.rawMsg });
+  }
 
+  /** Two selected rows can be compared. Rows are selected by the click, which comes after the focus. */
+  private onSelectionChanged = () => {
     const rows = this.gridApi?.getSelectedRows();
     if (rows?.length === 2) {
       this.setState({
@@ -301,7 +315,7 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
   }
 
   render() {
-    const { columnConfig, diffModeEnabled, selectedRows, input,
+    const { diffModeEnabled, selectedRows, input,
       output, hb, showDiffModal, showSideBySideModal, scrollLocked, minimizedMode } = this.state;
 
     return <div className="session-message-stream-wrapper" ref={this.ref}>
@@ -347,10 +361,10 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
             suppressMenuHide={false}
             animateRows
             rowSelection="multiple"
-            detailCellRendererParams={{ refreshStrategy: 'everything' }}
-            onCellFocused={this.onRowSelected}
-            getRowId={({ data }: any) => data.id}
-            columnDefs={this.getColDef(columnConfig)}
+            onCellFocused={this.onRowFocused}
+            onSelectionChanged={this.onSelectionChanged}
+            getRowId={this.getRowId}
+            columnDefs={this.columnDefs}
           />
           {/* <AgGridReact
             modules={AllCommunityModules}

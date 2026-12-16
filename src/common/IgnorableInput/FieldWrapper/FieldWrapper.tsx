@@ -1,6 +1,7 @@
 import React from 'react';
 import { Popover, Radio, Space, Input, Button } from "antd";
 import "./FieldWrapper.scss";
+import { GET_PREFIX, GET_REGEX, INCR_PREFIX, INCR_REGEX, SET_PREFIX, SET_REGEX, getParameterName } from './ParameterFiller';
 import { LM } from 'src/translations/language-manager';
 import { MoreOutlined, FormOutlined } from '@ant-design/icons';
 import { FixFieldValueFiller } from 'src/services/fix/FixDefs';
@@ -17,11 +18,7 @@ const PrefixedInput = ({ disabled, prefix, onChange, valueRegx, value, title }: 
     onChange: (value: any) => void,
     valueRegx: RegExp
 }) => {
-    let newValue = "";
-    const match = valueRegx.exec(value);
-    if (match) {
-        newValue = match[1].trim();
-    }
+    const newValue = getParameterName(value, valueRegx);
 
     if (disabled) {
         return <div>{title}</div>;
@@ -35,13 +32,6 @@ const PrefixedInput = ({ disabled, prefix, onChange, valueRegx, value, title }: 
         onChange(prefix + inputValue + "}")
     }} defaultValue={newValue} />
 }
-
-const SET_REGEX = /{set:(.*?)}/g;
-const SET_PREFIX = "{set:";
-const GET_REGEX = /{get:(.*?)}/g;
-const GET_PREFIX = "{get:";
-const INCR_REGEX = /{incr:(.*?)}/g;
-const INCR_PREFIX = "{incr:";
 
 interface DatePrickerProps {
     onChange: (value: any) => void;

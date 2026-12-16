@@ -91,7 +91,10 @@ export class ProfilePanel extends React.Component<ProfilePanelProps, ProfilePane
     }
 
     private onSubmitNewProfile = (data: any) => {
-        if (GlobalServiceRegistry.profile.addOrEditProfile(data)) {
+        // The form only knows part of a profile. Settings made elsewhere (header fields, session
+        // parameters, auto login, resend requests) must survive an edit.
+        const existing = this.state.isNewForm ? undefined : GlobalServiceRegistry.profile.getProfile(data.name);
+        if (GlobalServiceRegistry.profile.addOrEditProfile({ ...existing, ...data })) {
             Toast.success(getIntlMessage("profile_saving_success_title"), getIntlMessage("profile_saving_success"))
             this.onCloseNewPanel();
         } else {
@@ -140,7 +143,9 @@ export class ProfilePanel extends React.Component<ProfilePanelProps, ProfilePane
             {showNewForm && <div className="profile-management-wrapper">
                 <div className="title"><ApiOutlined />{getIntlMessage(isNewForm ? "new_profile_title" : "edit_profile_title")}</div>
                 <Form ref={this.formRef} layout="vertical" className="new-profile-form" autoComplete={"off"}
-                    onFinish={this.onSubmitNewProfile} initialValues={currentProfile ?? undefined} onValuesChange={(val) => {
+                    onFinish={this.onSubmitNewProfile}
+                    initialValues={{ ...currentProfile, testRequestEnabled: currentProfile?.testRequestEnabled !== false }}
+                    onValuesChange={(val) => {
                         val["fixVersion"] && this.setState({ requireTransportDic: val["fixVersion"] === FixVersion.FIX_5 })
                     }}>
                     <Form.Item name="name" label={getIntlMessage("name")} rules={[{ required: true }]}>
@@ -154,6 +159,10 @@ export class ProfilePanel extends React.Component<ProfilePanelProps, ProfilePane
                     </Form.Item>
                     <Form.Item name="hbInterval" label={getIntlMessage("hb_interval")}>
                         <InputNumber />
+                    </Form.Item>
+                    <Form.Item name="testRequestEnabled" valuePropName="checked" label={getIntlMessage("test_request_enabled")}
+                        tooltip={getIntlMessage("test_request_enabled_hint")}>
+                        <Checkbox />
                     </Form.Item>
                     <Form.Item name="senderCompId" label={getIntlMessage("sender_comp_id")} rules={[{ required: true }]}>
                         <Input />

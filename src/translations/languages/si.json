@@ -21,6 +21,8 @@
 		"new_profile_title": "නව ගිණුමක් එක් කරන්න",
 		"edit_profile_title": "ගිණුම සංස්කරණය කරන්න",
 		"hb_interval": "HB අන්තරය",
+		"test_request_enabled": "Enable test requests",
+		"test_request_enabled_hint": "When the counterparty stays silent for a heartbeat interval, a TestRequest (35=1) is sent. Turn this off to keep sending heartbeats only.",
 		"target_comp": "Target",
 		"sender_comp": "Sender",
 		"username": "පරිශීලක නාමය",
@@ -117,6 +119,7 @@
 	},
 	"session_message_view": {
 		"title": "පණිවිඩ දසුන",
+		"close": "Close Message View",
 		"message": "පණිවිඩ: { msg }",
 		"tag": "Tag",
 		"name": "නම",
@@ -128,6 +131,7 @@
 	"session_message_stream": {
 		"hide_hb": "HBs",
 		"title": "පණිවිඩ ප්‍රවාහය",
+		"show_message_view": "Show Message View",
 		"message": "පණිවිඩ",
 		"sequence": "අනුපිළිවෙල",
 		"time": "කාලය",

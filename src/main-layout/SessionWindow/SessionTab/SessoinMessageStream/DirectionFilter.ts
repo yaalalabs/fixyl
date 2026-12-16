@@ -1,8 +1,9 @@
 import type { ICombinedSimpleModel, TextFilterModel } from 'ag-grid-community';
+import type { MessageDirection } from 'src/common/DirectionIcon/DirectionIcon';
 
-/** What the direction column shows for a received and for a sent message. */
-export const DIRECTION_IN = '⬇';
-export const DIRECTION_OUT = '⬆';
+/** The value of the direction column for a received and for a sent message. */
+export const DIRECTION_IN: MessageDirection = 'IN';
+export const DIRECTION_OUT: MessageDirection = 'OUT';
 
 /**
  * The filter of the direction column for the "Input" and "Output" switches.

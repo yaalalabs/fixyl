@@ -401,6 +401,18 @@ export class FixDefinitionParser {
             parentDef: FixComplexType, parentDataObj: any, parentDataWithHeaderObj: any
         }[] = [];
 
+        // The entry's first item, a field or a nested group, starts a new entry of the innermost open group.
+        // So does the first item read after the group's count tag when that expected first item is missing,
+        // which would otherwise be written into null.
+        const startEntryIfFirst = (name: string) => {
+            const currentGroup = currentGroupStack[currentGroupStack.length - 1];
+            if (currentGroup && (currentGroup.currentRepetitionField === name || currentData === null)) {
+                currentData = {};
+                currentDataWithHeaders = {};
+                currentGroup.value.push({ data: currentData, dataWithHeaders: currentDataWithHeaders })
+            }
+        }
+
         fields.forEach(inst => {
             let keyValuePair = inst.split('=');
             const fieldId = keyValuePair[0];
@@ -435,6 +447,7 @@ export class FixDefinitionParser {
                 case "group": {
                     const groupDef = fieldDef.field;
                     if (groupDef) {
+                        startEntryIfFirst(fieldDef.name);
                         currentGroupStack.push({
                             def: groupDef, len: Number(fieldValue), value: [] as any,
                             currentRepetitionField: groupDef.getFirstWireFieldName(),
@@ -450,21 +463,20 @@ export class FixDefinitionParser {
                     break;
                 }
                 case "field": {
-                    if (currentGroupStack.length > 0) {
-                        const currentGroup = currentGroupStack[currentGroupStack.length - 1]
-                        if (currentGroup.currentRepetitionField === fieldDef.name) {
-                            currentData = {};
-                            currentDataWithHeaders = {};
-                            currentGroup.value.push({ data: currentData, dataWithHeaders: currentDataWithHeaders })
-                        }
-                    }
-
+                    startEntryIfFirst(fieldDef.name);
                     currentData[fieldDef.name] = fieldValue
                     currentDataWithHeaders[`${fieldDef.name}[${fieldId}]`] = fieldValue;
                 } break;
             }
 
         })
+
+        // Close any groups still open when the input ends, innermost first
+        while (currentGroupStack.length > 0) {
+            const lastGroup = currentGroupStack.pop()!;
+            lastGroup.parentDataObj[lastGroup.def.name] = lastGroup.value.map(inst => inst.data);
+            lastGroup.parentDataWithHeaderObj[`${lastGroup.def.name}[${lastGroup.def.id}]`] = lastGroup.value.map(inst => inst.dataWithHeaders);
+        }
 
         return { data: this.fillComponents(msgDef, data), dataWithHeaders }
     }

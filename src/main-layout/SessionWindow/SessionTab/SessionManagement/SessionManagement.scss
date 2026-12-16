@@ -57,6 +57,22 @@
         }
     }
 
+    // The drawers of a session (edit a favorite, edit a raw message) belong to this
+    // pane: they stay below the side panels of the app, which are drawers at antd's default
+    // z-index of 1000, and they are never wider than the pane.
+    .ant-drawer {
+        z-index: 900;
+
+        .ant-drawer-content-wrapper {
+            max-width: 100%;
+        }
+
+        .ant-drawer-header-title,
+        .ant-drawer-title {
+            min-width: 0;
+        }
+    }
+
     .tab-view {
         width: 100%;
         height: calc(100% - 52px);

@@ -117,6 +117,7 @@
 	},
 	"session_message_view": {
 		"title": "පණිවිඩ දසුන",
+		"close": "Close Message View",
 		"message": "පණිවිඩ: { msg }",
 		"tag": "Tag",
 		"name": "නම",
@@ -128,6 +129,7 @@
 	"session_message_stream": {
 		"hide_hb": "HBs",
 		"title": "පණිවිඩ ප්‍රවාහය",
+		"show_message_view": "Show Message View",
 		"message": "පණිවිඩ",
 		"sequence": "අනුපිළිවෙල",
 		"time": "කාලය",

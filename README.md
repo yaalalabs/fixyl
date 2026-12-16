@@ -144,6 +144,8 @@ Each message is shown in two formats.
 1. Decoded format where fields are shown in a tabular manner.
 2. Raw format where raw data of the message is shown. Raw data of the message can be copied by clicking on this section.
 
+The preview can be closed with the `X` in its title bar. The message stream and the session management pane then share its space. The `Show Message View` button in the title bar of the message stream brings it back.
+
 ## FIX Message Form
 
 This form is used for editing messages before they are sent on the session. It can also be used for adding a configured message to the list of favorites for later use.

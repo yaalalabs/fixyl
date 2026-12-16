@@ -7,6 +7,7 @@ import './SessoinMessageStream.scss';
 import { transformDate } from 'src/utils/utils';
 import { Subscription } from 'rxjs';
 import { IntraTabCommunicator, FixCommMsg } from '../../../../common/IntraTabCommunicator';
+import { getDirectionFilter } from './DirectionFilter';
 import { MessageDiffViewer } from './MessageDiffViewer';
 import { ColDef, GridApi, IRowNode } from 'ag-grid-community';
 import { AgGridReact } from "ag-grid-react";
@@ -275,42 +276,18 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
 
   private onFilterInput = (input: boolean) => {
     this.setState({ input })
-    if (!input) {
-      const filterModel = this.gridApi?.getFilterModel();
-      this.gridApi?.setFilterModel({
-        ...filterModel,
-        direction: {
-          filterType: 'text',
-          type: 'equals',
-          filter: ["IN"]
-        }
-      });
-    } else {
-      const filterModel = this.gridApi?.getFilterModel();
-      this.gridApi?.setFilterModel({ ...filterModel, direction: null });
-    }
-
-    this.gridApi?.onFilterChanged();
+    this.applyDirectionFilter(input, this.state.output);
   }
 
   private onFilterOutput = (output: boolean) => {
     this.setState({ output })
-    if (!output) {
-      const filterModel = this.gridApi?.getFilterModel();
+    this.applyDirectionFilter(this.state.input, output);
+  }
 
-      this.gridApi?.setFilterModel({
-        ...filterModel,
-        direction: {
-          filterType: 'text',
-          type: 'equals',
-          filter: ["OUT"]
-        }
-      });
-    } else {
-      const filterModel = this.gridApi?.getFilterModel();
-      this.gridApi?.setFilterModel({ ...filterModel, direction: null });
-    }
-
+  // Both switches share the filter of the direction column, so it is always built from the two of them.
+  private applyDirectionFilter(input: boolean, output: boolean) {
+    const filterModel = this.gridApi?.getFilterModel();
+    this.gridApi?.setFilterModel({ ...filterModel, direction: getDirectionFilter(input, output) });
     this.gridApi?.onFilterChanged();
   }
 

@@ -142,6 +142,18 @@ describe('whole message decoding', () => {
         expect(whole.Unknown).toEqual({ '9001': ['a', 'b', 'c'], '9002': 'x=y' });
     });
 
+    it('keeps a repeating group whole when a field the message does not define sits inside it', () => {
+        // 9001 is in no dictionary, 150 (ExecType) is defined but not part of a NewOrderSingle.
+        const wire = wireOf('8=FIX.4.4', '9=5', '35=D', '11=C1', '453=2', '448=P1', '9001=x', '452=1', '448=P2', '150=F', '452=3', '10=000');
+
+        const whole = parser.decodeWholeMessage(wire, true)!;
+        expect(whole.Body).toEqual({
+            'ClOrdID[11]': 'C1',
+            'NoPartyIDs[453]': [{ 'PartyID[448]': 'P1', 'PartyRole[452]': '1' }, { 'PartyID[448]': 'P2', 'PartyRole[452]': '3' }],
+        });
+        expect(whole.Unknown).toEqual({ '9001': 'x', '150': 'F' });
+    });
+
     it('does not decode a message of a type that is not in the dictionary', () => {
         expect(parser.decodeWholeMessage(wireOf('8=FIX.4.4', '9=5', '35=ZZ', '10=000'))).toBeUndefined();
         expect(parser.decodeWholeMessage(wireOf('8=FIX.4.4', '9=5', '10=000'))).toBeUndefined();

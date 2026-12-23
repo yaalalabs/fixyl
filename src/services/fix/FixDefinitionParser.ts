@@ -556,12 +556,12 @@ export class FixDefinitionParser {
                 header.push(field);
             } else if (this.trailerDef?.getFieldForId(tag) && !inMessage) {
                 trailer.push(field);
-            } else {
+            } else if (inMessage) {
                 body.push(field);
-                if (!inMessage) {
-                    const values = unknown[tag];
-                    unknown[tag] = values === undefined ? value : [...(Array.isArray(values) ? values : [values]), value];
-                }
+            } else {
+                // Kept out of the body: decodeInternals ends an open repeating group at a field it cannot place.
+                const values = unknown[tag];
+                unknown[tag] = values === undefined ? value : [...(Array.isArray(values) ? values : [values]), value];
             }
         });
 

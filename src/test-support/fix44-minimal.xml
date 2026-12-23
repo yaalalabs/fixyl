@@ -75,6 +75,18 @@
         <field name="PartyRole" required="N"/>
       </group>
     </message>
+    <message name="QuoteRequest" msgtype="R" msgcat="app">
+      <field name="QuoteReqID" required="Y"/>
+      <!-- Each NoRelatedSym entry opens with a nested group, as the BPX repo Quote Request does -->
+      <group name="NoRelatedSym" required="Y">
+        <group name="NoUnderlyings" required="Y">
+          <field name="UnderlyingSymbol" required="Y"/>
+          <field name="UnderlyingSecurityID" required="N"/>
+        </group>
+        <field name="Side" required="N"/>
+        <field name="OrderQty" required="N"/>
+      </group>
+    </message>
     <message name="ExecutionReport" msgtype="8" msgcat="app">
       <field name="OrderID" required="Y"/>
       <field name="ClOrdID" required="N"/>
@@ -138,14 +150,6 @@
         <field name="MDEntryType" required="Y"/>
         <field name="MDEntryPx" required="N"/>
         <field name="MDEntryTime" required="N"/>
-      </group>
-    </message>
-    <message name="QuoteRequest" msgtype="R" msgcat="app">
-      <field name="QuoteReqID" required="Y"/>
-      <group name="NoRelatedSym" required="Y">
-        <component name="Instrument" required="Y"/>
-        <field name="Side" required="N"/>
-        <field name="OrderQty" required="N"/>
       </group>
     </message>
     <message name="Quote" msgtype="S" msgcat="app">
@@ -214,7 +218,9 @@
     <field number="122" name="OrigSendingTime" type="UTCTIMESTAMP"/>
     <field number="123" name="GapFillFlag" type="BOOLEAN"/>
     <field number="128" name="DeliverToCompID" type="STRING"/>
+    <field number="131" name="QuoteReqID" type="STRING"/>
     <field number="141" name="ResetSeqNumFlag" type="BOOLEAN"/>
+    <field number="146" name="NoRelatedSym" type="NUMINGROUP"/>
     <field number="150" name="ExecType" type="CHAR">
       <value enum="0" description="NEW"/>
       <value enum="F" description="TRADE"/>
@@ -224,6 +230,8 @@
     <field number="269" name="MDEntryType" type="CHAR"/>
     <field number="270" name="MDEntryPx" type="PRICE"/>
     <field number="273" name="MDEntryTime" type="UTCTIMEONLY"/>
+    <field number="309" name="UnderlyingSecurityID" type="STRING"/>
+    <field number="311" name="UnderlyingSymbol" type="STRING"/>
     <field number="447" name="PartyIDSource" type="CHAR"/>
     <field number="448" name="PartyID" type="STRING"/>
     <field number="452" name="PartyRole" type="INT"/>
@@ -239,12 +247,11 @@
     <field number="62" name="ValidUntilTime" type="UTCTIMESTAMP"/>
     <field number="117" name="QuoteID" type="STRING"/>
     <field number="126" name="ExpireTime" type="UTCTIMESTAMP"/>
-    <field number="131" name="QuoteReqID" type="STRING"/>
     <field number="132" name="BidPx" type="PRICE"/>
     <field number="133" name="OfferPx" type="PRICE"/>
     <field number="134" name="BidSize" type="QTY"/>
     <field number="135" name="OfferSize" type="QTY"/>
-    <field number="146" name="NoRelatedSym" type="NUMINGROUP"/>
     <field number="151" name="LeavesQty" type="QTY"/>
+    <field number="711" name="NoUnderlyings" type="NUMINGROUP"/>
   </fields>
 </fix>

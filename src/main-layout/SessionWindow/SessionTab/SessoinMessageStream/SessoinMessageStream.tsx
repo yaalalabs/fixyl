@@ -141,6 +141,11 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
     const rowId = (event.target as HTMLElement).closest?.(".ag-row")?.getAttribute("row-id");
     const row = rowId ? this.gridApi?.getRowNode(rowId)?.data : undefined;
     this.setState({ menuRow: row?.source });
+    if (row) {
+      // The stream opens with its session, before the dictionary is loaded, and a favorite
+      // whose message the dictionary does not define yet is left out. Read them again here.
+      this.loadTemplates();
+    }
   }
 
   private onMenuVisibleChange = (visible: boolean) => {

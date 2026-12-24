@@ -15,6 +15,14 @@ describe('applyExpectedValuePlaceholders', () => {
         expect(applyExpectedValuePlaceholders(expected, { "Price[44]": "11.5" })).toEqual({ "Price[44]": "${^10\\.\\d+$}" });
     });
 
+    it('does not read a value that is the same in both messages as a placeholder', () => {
+        // "[" is not a valid regex: free text that only looks like a placeholder must not stop the comparison.
+        const expected = { "Text[58]": "${[}", "ClOrdID[11]": "{ignore}" };
+
+        expect(applyExpectedValuePlaceholders(expected, { "Text[58]": "${[}", "ClOrdID[11]": "ORD-7" }))
+            .toEqual({ "Text[58]": "${[}", "ClOrdID[11]": "ORD-7" });
+    });
+
     it('still applies placeholders that come after a real difference or a missing field', () => {
         // In a whole message BodyLength and CheckSum nearly always differ and come before or after the ignored fields.
         const expected = {

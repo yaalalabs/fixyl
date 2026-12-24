@@ -13,7 +13,8 @@ export const applyExpectedValuePlaceholders = (expected: any, received: any): an
 
     Object.keys(expected).forEach(key => {
         const expectedValue = expected[key];
-        if (!received.hasOwnProperty(key) || !expectedValue) {
+        // Equal values need no placeholder. Text that only looks like one is not compiled as a regex.
+        if (!received.hasOwnProperty(key) || !expectedValue || expectedValue === received[key]) {
             return;
         }
 

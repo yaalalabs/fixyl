@@ -6,6 +6,12 @@
         color: var(--text-color);
     }
 
+    .ant-notification-notice-description {
+        // A message can list several reasons, one per line.
+        white-space: pre-line;
+        word-break: break-word;
+    }
+
     .ant-notification-notice-close {
         color: var(--text-color-accent-1);
     }

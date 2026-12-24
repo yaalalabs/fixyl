@@ -1,5 +1,5 @@
 import { ClearOutlined, SwapOutlined, WechatOutlined, MoreOutlined, DiffOutlined, MessageOutlined } from '@ant-design/icons';
-import { Switch, Form, Button, Tooltip, Checkbox, Popover, } from 'antd';
+import { Switch, Form, Button, Tooltip, Checkbox, Popover, Dropdown, } from 'antd';
 import React from 'react';
 import { BaseClientFixSession, FixSession, FixSessionEventType } from 'src/services/fix/FixSession';
 import { LM } from 'src/translations/language-manager';
@@ -11,6 +11,9 @@ import { getDirectionFilter } from './DirectionFilter';
 import { MessageDiffViewer } from './MessageDiffViewer';
 import { ColDef, GridApi, IRowNode } from 'ag-grid-community';
 import { AgGridReact } from "ag-grid-react";
+import { GlobalServiceRegistry } from 'src/services/GlobalServiceRegistry';
+import { RefMessage } from 'src/services/fix/FixMessageRef';
+import { StreamRowMenu, StreamTemplate } from './StreamRowMenu';
 import { DirectionIcon, MessageDirection } from 'src/common/DirectionIcon/DirectionIcon';
 
 const getIntlMessage = (msg: string) => {
@@ -42,6 +45,10 @@ interface SessoinMessageStreamState {
   diffModeEnabled: boolean;
   scrollLocked: boolean;
   minimizedMode: boolean;
+  /** The message whose context menu is open. */
+  menuRow?: RefMessage;
+  /** The saved messages that the context menu offers to send. */
+  templates: StreamTemplate[];
 }
 
 export class SessoinMessageStream extends React.Component<SessoinMessageStreamProps, SessoinMessageStreamState> {
@@ -53,6 +60,7 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
    */
   private columnDefs: ColDef[];
   private sessionSub?: Subscription;
+  private templateSub?: Subscription;
   private ref: any = React.createRef();
   private resizeObserver: any;
   private followEndTimer?: any;
@@ -81,7 +89,8 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
       diffModeEnabled: false,
       scrollLocked: true,
       minimizedMode: false,
-      showSideBySideModal: false
+      showSideBySideModal: false,
+      templates: []
     }
 
     this.columnDefs = this.getColDef(this.state.columnConfig);
@@ -108,6 +117,45 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
   componentDidMount() {
     this.subscribeSession()
     this.onResizeObserver();
+    this.loadTemplates();
+    this.templateSub = GlobalServiceRegistry.favoriteManager.getFavoriteUpdateObservable().subscribe(this.loadTemplates);
+  }
+
+  private loadTemplates = () => {
+    const { session } = this.props;
+    GlobalServiceRegistry.favoriteManager.getAllFavorites(session).then(templates => {
+      if (session === this.props.session) {
+        this.setState({ templates });
+      }
+    }).catch(() => {
+      // No favorites are stored for this dictionary yet.
+      this.setState({ templates: [] });
+    });
+  }
+
+  /**
+   * Opens the context menu for the row under the mouse. The row is taken here, from the event:
+   * the stream may scroll or change its focus while the menu is open.
+   */
+  private onContextMenu = (event: React.MouseEvent) => {
+    const rowId = (event.target as HTMLElement).closest?.(".ag-row")?.getAttribute("row-id");
+    const row = rowId ? this.gridApi?.getRowNode(rowId)?.data : undefined;
+    this.setState({ menuRow: row?.source });
+    if (row) {
+      // The stream opens with its session, before the dictionary is loaded, and a favorite
+      // whose message the dictionary does not define yet is left out. Read them again here.
+      this.loadTemplates();
+    }
+  }
+
+  private onMenuVisibleChange = (visible: boolean) => {
+    if (!visible) {
+      this.setState({ menuRow: undefined });
+    }
+  }
+
+  private closeMenu = () => {
+    this.setState({ menuRow: undefined });
   }
 
 
@@ -186,7 +234,9 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
         length: data.length, time: data.timestamp, msg: data.msg,
         rawMsg: data.fixMsg, sequence: data.sequence, id,
         // Counts the rows as they come in. Timestamps do not tell the order: they repeat.
-        arrival: this.arrivals++
+        arrival: this.arrivals++,
+        // The message as the session holds it, for the actions of the context menu.
+        source: data as RefMessage
       }
 
     }
@@ -197,11 +247,14 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
   componentDidUpdate(prevProps: Readonly<SessoinMessageStreamProps>, prevState: Readonly<SessoinMessageStreamState>, snapshot?: any): void {
     if (prevProps.session !== this.props.session) {
       this.subscribeSession()
+      this.setState({ menuRow: undefined });
+      this.loadTemplates();
     }
   }
 
   componentWillUnmount() {
     this.sessionSub?.unsubscribe();
+    this.templateSub?.unsubscribe();
     this.resizeObserver?.disconnect();
     clearTimeout(this.followEndTimer);
   }
@@ -245,7 +298,8 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
       this.setState({
         selectedRows: rows.map((row: any) => ({
           def: row.msg,
-          rawMsg: JSON.stringify(row.msg.getValue(), null, 2),
+          // The diff compares header, body and trailer.
+          rawMsg: JSON.stringify(this.props.session.decodeWholeMessage(row.rawMsg) ?? row.msg.getValue(), null, 2),
           session: this.props.session
         })), diffModeEnabled: true
       })
@@ -349,7 +403,8 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
 
   render() {
     const { diffModeEnabled, selectedRows, input,
-      output, hb, showDiffModal, showSideBySideModal, scrollLocked, minimizedMode } = this.state;
+      output, hb, showDiffModal, showSideBySideModal, scrollLocked, minimizedMode, menuRow, templates } = this.state;
+    const { session, communicator } = this.props;
 
     return <div className="session-message-stream-wrapper" ref={this.ref}>
       <div className="header">
@@ -391,19 +446,25 @@ export class SessoinMessageStream extends React.Component<SessoinMessageStreamPr
       </div>
       <div className="body">
         <div className="ag-theme-alpine message-table" >
-          <AgGridReact
-            onGridReady={this.onGridReady}
-            onModelUpdated={this.onModelUpdated}
-            onSortChanged={this.followEnd}
-            rowData={this.state.rowData}
-            suppressMenuHide={false}
-            animateRows
-            rowSelection="multiple"
-            onCellFocused={this.onRowFocused}
-            onSelectionChanged={this.onSelectionChanged}
-            getRowId={this.getRowId}
-            columnDefs={this.columnDefs}
-          />
+          <Dropdown trigger={["contextMenu"]} visible={!!menuRow} onVisibleChange={this.onMenuVisibleChange}
+            overlay={menuRow ? <StreamRowMenu session={session} communicator={communicator} row={menuRow}
+              templates={templates} onDone={this.closeMenu} /> : <span />}>
+            <div className="message-grid" onContextMenu={this.onContextMenu}>
+              <AgGridReact
+                onGridReady={this.onGridReady}
+                onModelUpdated={this.onModelUpdated}
+                onSortChanged={this.followEnd}
+                rowData={this.state.rowData}
+                suppressMenuHide={false}
+                animateRows
+                rowSelection="multiple"
+                onCellFocused={this.onRowFocused}
+                onSelectionChanged={this.onSelectionChanged}
+                getRowId={this.getRowId}
+                columnDefs={this.columnDefs}
+              />
+            </div>
+          </Dropdown>
           {/* <AgGridReact
             modules={AllCommunityModules}
             rowData={this.state.rowData}

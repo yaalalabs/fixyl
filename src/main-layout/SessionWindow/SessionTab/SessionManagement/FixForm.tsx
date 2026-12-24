@@ -7,7 +7,9 @@ import moment from 'moment';
 import React, { useRef } from 'react';
 import { IgnorableInput } from 'src/common/IgnorableInput/IgnorableInput';
 import { Toast } from 'src/common/Toast/Toast';
-import { FixComplexType, FixField, FixFieldValueFiller, HeaderOverrides, MESSAGE_LEVEL_HEADER_FIELDS, getEffectiveHeaderOverrides } from 'src/services/fix/FixDefs';
+import { FixComplexType, FixField, HeaderOverrides, MESSAGE_LEVEL_HEADER_FIELDS, getEffectiveHeaderOverrides, isFieldFiller } from 'src/services/fix/FixDefs';
+import { RefMessage } from 'src/services/fix/FixMessageRef';
+import { MessageRefScope, MessageRefScopeValue } from 'src/common/MessageRef/MessageRefScope';
 import { BaseClientFixSession, FixMessage, FixSession } from 'src/services/fix/FixSession';
 import { GlobalServiceRegistry } from 'src/services/GlobalServiceRegistry';
 import { LM } from 'src/translations/language-manager';
@@ -94,6 +96,8 @@ interface FixFormProps {
     preferredFavName?: string;
     /** Hides the message-level header section, e.g. for expected incoming messages. */
     hideHeaderOverrides?: boolean;
+    /** The message the form was opened on. Reference values ("{ref:...}") read from it first. */
+    refContext?: RefMessage;
 }
 
 interface FixFormState {
@@ -112,6 +116,7 @@ export class FixForm extends React.Component<FixFormProps, FixFormState> {
     private searchFormRef: any = React.createRef();
     private markInstance: any;
     private martkUpdateTimeout: any;
+    private refScope?: MessageRefScopeValue;
 
     constructor(props: any) {
         super(props)
@@ -304,12 +309,7 @@ export class FixForm extends React.Component<FixFormProps, FixFormState> {
             case "monthyear":
             case "utcdateonly":
             case "utctimeonly": {
-                if (typeof value === "string" && (
-                    value === FixFieldValueFiller.AUTO_GEN ||
-                    value.startsWith("{set:") ||
-                    value.startsWith("{get:") ||
-                    value.startsWith("{incr:")
-                )) {
+                if (isFieldFiller(value)) {
                     return value;
                 }
                 const fixFormats: Record<string, string> = {
@@ -407,6 +407,24 @@ export class FixForm extends React.Component<FixFormProps, FixFormState> {
 
     private togglePopover = (state: boolean) => {
         this.setState({ confirmVisible: state })
+    }
+
+    /**
+     * Lets the fields offer reference values. Not for the expected messages of a scenario: those
+     * are compared with what arrives, not sent. The object is kept, so that the fields are not
+     * rendered again on every render of the form.
+     */
+    private getRefScope = (): MessageRefScopeValue | undefined => {
+        const { session, refContext, enableIgnore } = this.props;
+        if (enableIgnore) {
+            return undefined;
+        }
+
+        if (this.refScope?.session !== session || this.refScope?.context !== refContext) {
+            this.refScope = { session, context: refContext };
+        }
+
+        return this.refScope;
     }
 
     private getFieldRender = (field: FixField, required: boolean, parent: string, fieldIterationIndex: number) => {
@@ -617,8 +635,10 @@ export class FixForm extends React.Component<FixFormProps, FixFormState> {
             {this.renderSearchForm()}
             {initialized && <Form ref={this.formRef} layout="horizontal" initialValues={this.getInitialValues()} labelCol={{ span: 10 }} labelAlign="left" onFinish={this.onFinished}>
                 <div className="form-body" id={`search-node${name}`}>
-                    {this.renderHeaderOverrides()}
-                    {this.renderFormFields(message, 0, 0, "root")}
+                    <MessageRefScope.Provider value={this.getRefScope()}>
+                        {this.renderHeaderOverrides()}
+                        {this.renderFormFields(message, 0, 0, "root")}
+                    </MessageRefScope.Provider>
                 </div>
                 {!viewOnly && <div className="form-footer">
                     {(!saveMode) && <React.Fragment>

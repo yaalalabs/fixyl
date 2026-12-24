@@ -1,4 +1,5 @@
 import moment from "moment";
+import { isMessageRef } from "./FixMessageRef";
 const { v4: uuidv4 } = require('uuid');
 
 export interface Parameter {
@@ -62,6 +63,18 @@ export enum FixFieldValueFiller {
     AUTO_GEN = "{auto-gen}",
 }
 
+const FILLER_PREFIXES = ["{set:", "{get:", "{incr:"];
+
+/**
+ * True for a value that is not sent as written but worked out when the message is sent:
+ * {auto-gen}, the parameter fillers and message references. The forms show such a value as
+ * text in place of the field's own input.
+ */
+export const isFieldFiller = (value: any): value is string => {
+    return typeof value === "string" && (value === FixFieldValueFiller.AUTO_GEN
+        || FILLER_PREFIXES.some(prefix => value.startsWith(prefix)) || isMessageRef(value));
+}
+
 export interface FixFieldOption {
     value?: string,
     displayValue: string
@@ -111,6 +124,12 @@ export class FixFieldDef {
     private checkForFieldFillers(inputValue: any, parameters?: Parameters) {
         if (inputValue === FixFieldValueFiller.AUTO_GEN) {
             return this.generateFillerValue();
+        }
+
+        if (isMessageRef(inputValue)) {
+            // The session resolves references before it encodes and hands the values over,
+            // keyed by the reference text. The value goes out as it was on the wire.
+            return parameters?.[inputValue]?.value ?? inputValue;
         }
 
         const setRegex = /{set:(.*?)}/g;

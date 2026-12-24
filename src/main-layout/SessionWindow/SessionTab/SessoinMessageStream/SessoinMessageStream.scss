@@ -61,7 +61,8 @@
         width: 100%;
         position: relative;
 
-        .message-table {
+        .message-table,
+        .message-grid {
             height: 100%;
             width: 100%;
         }
@@ -132,4 +133,24 @@
             padding-top: 10px;
         }
     }
+}
+
+.stream-row-menu,
+.stream-row-submenu {
+    .menu-message {
+        cursor: default;
+        font-weight: 500;
+        color: var(--text-color) !important;
+    }
+
+    .template-type {
+        margin-left: 8px;
+        font-size: 11px;
+        opacity: 0.6;
+    }
+}
+
+.stream-row-submenu .ant-dropdown-menu-sub {
+    max-height: 60vh;
+    overflow-y: auto;
 }

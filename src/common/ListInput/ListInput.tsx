@@ -3,6 +3,7 @@ import { Button, Form, Input, Select } from "antd";
 import "./ListInput.scss";
 import { MinusCircleOutlined, PlusOutlined } from '@ant-design/icons';
 import { FixFieldOption } from 'src/services/fix/FixDefs';
+import { toListValue } from './ListValue';
 
 export interface ListInputProps {
     value?: any,
@@ -19,7 +20,7 @@ const { Option } = Select;
 
 export const ListInput = (props: ListInputProps) => {
     const { value, required, disabled, options, onChange } = props;
-    const [fields, setFeilds] = useState<any[]>(value ? value : [])
+    const [fields, setFeilds] = useState<any[]>(() => toListValue(value))
     
     const add = () => {
         setFeilds([...fields, undefined])

@@ -21,6 +21,8 @@
 		"new_profile_title": "නව ගිණුමක් එක් කරන්න",
 		"edit_profile_title": "ගිණුම සංස්කරණය කරන්න",
 		"hb_interval": "HB අන්තරය",
+		"test_request_enabled": "Enable test requests",
+		"test_request_enabled_hint": "When the counterparty stays silent for a heartbeat interval, a TestRequest (35=1) is sent. Turn this off to keep sending heartbeats only.",
 		"target_comp": "Target",
 		"sender_comp": "Sender",
 		"username": "පරිශීලක නාමය",
@@ -113,10 +115,13 @@
 		"fav_delete_success_title": "ප්‍රියතම මකාදැමීම",
 		"fav_delete_success": "{ name } සාර්ථකව මකා ඇත ",
 		"fav_delete_failed_title": "ප්‍රියතම මකාදැමීම",
-		"fav_delete_failed": "ප්‍රියතමය මකා දැමීමේදී දෝෂයක් සිදු විය"
+		"fav_delete_failed": "ප්‍රියතමය මකා දැමීමේදී දෝෂයක් සිදු විය",
+		"compose_title": "{ title }: { msg }",
+		"compose_context": "From"
 	},
 	"session_message_view": {
 		"title": "පණිවිඩ දසුන",
+		"close": "Close Message View",
 		"message": "පණිවිඩ: { msg }",
 		"tag": "Tag",
 		"name": "නම",
@@ -128,6 +133,7 @@
 	"session_message_stream": {
 		"hide_hb": "HBs",
 		"title": "පණිවිඩ ප්‍රවාහය",
+		"show_message_view": "Show Message View",
 		"message": "පණිවිඩ",
 		"sequence": "අනුපිළිවෙල",
 		"time": "කාලය",
@@ -137,7 +143,16 @@
 		"side_by_side": "Side By Side",
 		"diff": "වෙනස බලන්න",
 		"scroll_lock": "Scroll lock",
-		"clear": "Clear"
+		"clear": "Clear",
+		"menu_send_template": "Send favorite",
+		"menu_open_template": "Open favorite",
+		"menu_no_templates": "No favorites saved yet",
+		"menu_templates_with_message": "With values of this message",
+		"menu_templates_others": "Other favorites",
+		"menu_cancel": "Cancel order",
+		"menu_replace": "Modify order",
+		"menu_resend": "Edit as new message",
+		"menu_copy": "Copy FIX message"
 	},
 	"working_dir_selector": {
 		"title": "වැඩ කරන නාමාවලියක් තෝරන්න",
@@ -217,7 +232,8 @@
 		"get": "Capture a value",
 		"set": "Set a captured value",
 		"incr": "Increament and set a captured value",
-		"clear": "Clear"
+		"clear": "Clear",
+		"ref": "Value from another message…"
 	},
 	"scenario_state": {
 		"msg_timeout": "ප්‍රතිචාර කල් ඉකුත්වීම. අපේක්ෂිත ප්‍රතිදානය තත්පර { time }ක් ඇතුළත ලැබී නැත",
@@ -265,5 +281,37 @@
 		"select_type": "Data Type",
 		"save": "Save",
 		"counter": "Counter"
+	},
+	"message_ref": {
+		"not_sent_title": "{ msg } was not sent",
+		"failure_syntax": "This is not a valid reference",
+		"failure_no_context": "It reads from the message that is right-clicked in the message stream, and there is none",
+		"failure_no_message": "The session has no such message yet",
+		"failure_unknown_field": "The dictionary has no field with this name",
+		"failure_no_value": "The message does not carry this field",
+		"preview": "Sends { value }, read from",
+		"picker_title": "Value from another message",
+		"picker_ok": "Use this value",
+		"picker_message": "Message",
+		"picker_message_placeholder": "Choose a message type",
+		"picker_any_message": "The right-clicked message, whatever its type",
+		"picker_in_session": "In this session",
+		"picker_in_dictionary": "Other message types",
+		"picker_from": "Read from",
+		"picker_latest": "the latest { msg }",
+		"picker_exact": "exactly",
+		"picker_exact_placeholder": "Choose a message",
+		"picker_hint_latest": "A { msg } that you right-click in the message stream is read instead of the latest one when you send from its menu.",
+		"picker_hint_exact": "Always this one message of the session.",
+		"picker_hint_any": "For messages that are sent from the right-click menu of the message stream.",
+		"picker_search": "Find a field by name, tag or value",
+		"picker_no_fields": "No fields",
+		"picker_field": "Field",
+		"picker_value": "Value",
+		"picker_value_in": "Value in",
+		"picker_reference": "Reference",
+		"picker_choose_field": "Choose a field, or type a reference.",
+		"picker_no_value_yet": "No value at the moment: { reason }",
+		"picker_cancel": "Cancel"
 	}
 }

@@ -1,4 +1,5 @@
-import { MessageOutlined } from '@ant-design/icons';
+import { CloseOutlined, MessageOutlined } from '@ant-design/icons';
+import { Button, Tooltip } from 'antd';
 import React from 'react';
 import { Subscription } from 'rxjs';
 import { LM } from 'src/translations/language-manager';
@@ -15,6 +16,8 @@ const getIntlMessage = (msg: string, options?: any) => {
 interface SessionMessageViewProps {
   session?: BaseClientFixSession;
   communicator: IntraTabCommunicator;
+  /** When given, the pane shows a close button. */
+  onClose?: () => void;
 }
 
 interface SessionMessageViewState {
@@ -25,7 +28,9 @@ export class SessionMessageView extends React.Component<SessionMessageViewProps,
 
   constructor(props: any) {
     super(props);
-    this.state = {}
+    // A pane that is reopened shows the message that is still selected in its session.
+    const selectedMsg = this.props.communicator.getSelectedMessage();
+    this.state = { selectedMsg: selectedMsg && selectedMsg.session === this.props.session ? selectedMsg : undefined }
   }
 
   componentDidMount() {
@@ -50,6 +55,9 @@ export class SessionMessageView extends React.Component<SessionMessageViewProps,
     return <div className="session-message-view-wrapper ">
       <div className="header">
         <div className="title"><MessageOutlined />{getIntlMessage("title")}</div>
+        {this.props.onClose && <Tooltip title={getIntlMessage("close")}>
+          <Button shape="circle" className="close-btn" icon={<CloseOutlined />} onClick={this.props.onClose} />
+        </Tooltip>}
       </div>
       <div className="body">
         <MessageView selectedMsg={selectedMsg} />

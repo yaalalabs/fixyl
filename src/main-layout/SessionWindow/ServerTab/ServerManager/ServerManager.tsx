@@ -97,6 +97,8 @@ export class ServerManager extends React.Component<ServerManagerProps, ServerMan
         const {
             name,
             port,
+            hbInterval,
+            testRequestEnabled,
             fixVersion,
             transportDictionaryLocation,
             dictionaryLocation,
@@ -111,6 +113,8 @@ export class ServerManager extends React.Component<ServerManagerProps, ServerMan
             transportDictionaryLocation,
             dictionaryLocation,
             port,
+            hbInterval,
+            testRequestEnabled,
             fixVersion,
             senderCompId,
             targetCompId,
@@ -141,7 +145,9 @@ export class ServerManager extends React.Component<ServerManagerProps, ServerMan
                 <div className="title"><ApiOutlined />{getIntlMessage(isNewForm ? "new_profile_title" : "edit_profile_title")}</div>
 
                 <Form ref={this.formRef} layout="vertical" className="new-profile-form" autoComplete={"off"}
-                    onFinish={this.onNewSession} initialValues={currentProfile ? { ...currentProfile, save: true } : { save: true }} onValuesChange={(val) => {
+                    onFinish={this.onNewSession}
+                    initialValues={{ ...currentProfile, testRequestEnabled: currentProfile?.testRequestEnabled !== false, save: true }}
+                    onValuesChange={(val) => {
                         val["fixVersion"] && this.setState({ requireTransportDic: val["fixVersion"] === FixVersion.FIX_5 })
                     }}>
 
@@ -153,6 +159,10 @@ export class ServerManager extends React.Component<ServerManagerProps, ServerMan
                     </Form.Item>
                     <Form.Item name="hbInterval" label={getIntlMessage("hb_interval")}>
                         <InputNumber />
+                    </Form.Item>
+                    <Form.Item name="testRequestEnabled" valuePropName="checked" label={getIntlMessage("test_request_enabled")}
+                        tooltip={getIntlMessage("test_request_enabled_hint")}>
+                        <Checkbox />
                     </Form.Item>
                     <Form.Item name="senderCompId" label={getIntlMessage("sender_comp_id")} rules={[{ required: true }]}>
                         <Input />

@@ -57,6 +57,22 @@
         }
     }
 
+    // The drawers of a session (edit a favorite, edit a raw message, compose) belong to this
+    // pane: they stay below the side panels of the app, which are drawers at antd's default
+    // z-index of 1000, and they are never wider than the pane.
+    .ant-drawer {
+        z-index: 900;
+
+        .ant-drawer-content-wrapper {
+            max-width: 100%;
+        }
+
+        .ant-drawer-header-title,
+        .ant-drawer-title {
+            min-width: 0;
+        }
+    }
+
     .tab-view {
         width: 100%;
         height: calc(100% - 52px);
@@ -79,5 +95,34 @@
                 height: 100%;
             }
         }
+    }
+}
+
+.compose-drawer {
+    .compose-drawer-header {
+        width: calc(100% - 25px);
+    }
+
+    .compose-title {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    // "From" and the message the action was started on. The message label shortens itself
+    // in a narrow pane. What does not fit even then is cut off and does not widen the drawer.
+    .compose-context {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        overflow: hidden;
+        font-size: 12px;
+        font-weight: normal;
+        opacity: 0.7;
+        white-space: nowrap;
+    }
+
+    .ant-drawer-body {
+        padding: 0;
     }
 }

@@ -1,0 +1,28 @@
+.direction-icon {
+    &.in {
+        color: var(--danger);
+    }
+
+    &.out {
+        color: var(--success);
+    }
+
+    // The arrows are drawn as thin lines; a stroke gives them the weight to be seen in a row.
+    svg {
+        stroke: currentColor;
+        stroke-width: 60px;
+    }
+}
+
+// The panels of menus and selects have a background of their own, blue in the dark theme,
+// on which the red and the green of the rows do not stand out.
+.ant-dropdown-menu,
+.ant-select-dropdown {
+    .direction-icon.in {
+        color: var(--panel-danger);
+    }
+
+    .direction-icon.out {
+        color: var(--panel-success);
+    }
+}

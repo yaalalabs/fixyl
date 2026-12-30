@@ -61,6 +61,8 @@ export class FixDefinitionParser {
     private messageMap = new Map<string, FixComplexType>();
     private messageTypeMap = new Map<string, FixComplexType>();
     private fieldMap = new Map<string, FixFieldDef>();
+    /** The fields by tag number. Filled on first use, once the dictionary is loaded. */
+    private fieldTagMap = new Map<string, FixFieldDef>();
     private componentMap = new Map<string, FixComplexType>();
     private headerFields = new Map<string, { field: FixComplexType | FixField, type: "field" | "component" | "group" }>();
     /** The standard header and trailer as message-like definitions, to decode those parts of a message. */
@@ -202,6 +204,14 @@ export class FixDefinitionParser {
 
     getFieldDef(name: string): FixFieldDef | undefined {
         return this.fieldMap.get(name)
+    }
+
+    getFieldDefByTag(tag: string): FixFieldDef | undefined {
+        if (this.fieldTagMap.size !== this.fieldMap.size) {
+            this.fieldTagMap = new Map(Array.from(this.fieldMap.values()).map(field => [field.number, field]));
+        }
+
+        return this.fieldTagMap.get(tag);
     }
 
     getAllMessageDefs(): FixMessageDef[] {
@@ -440,6 +450,18 @@ export class FixDefinitionParser {
             parentDef: FixComplexType, parentDataObj: any, parentDataWithHeaderObj: any
         }[] = [];
 
+        // The entry's first item, a field or a nested group, starts a new entry of the innermost open group.
+        // So does the first item read after the group's count tag when that expected first item is missing,
+        // which would otherwise be written into null.
+        const startEntryIfFirst = (name: string) => {
+            const currentGroup = currentGroupStack[currentGroupStack.length - 1];
+            if (currentGroup && (currentGroup.currentRepetitionField === name || currentData === null)) {
+                currentData = {};
+                currentDataWithHeaders = {};
+                currentGroup.value.push({ data: currentData, dataWithHeaders: currentDataWithHeaders })
+            }
+        }
+
         fields.forEach(inst => {
             let keyValuePair = splitField(inst);
             const fieldId = keyValuePair[0];
@@ -474,6 +496,7 @@ export class FixDefinitionParser {
                 case "group": {
                     const groupDef = fieldDef.field;
                     if (groupDef) {
+                        startEntryIfFirst(fieldDef.name);
                         currentGroupStack.push({
                             def: groupDef, len: Number(fieldValue), value: [] as any,
                             currentRepetitionField: groupDef.getFirstWireFieldName(),
@@ -489,21 +512,20 @@ export class FixDefinitionParser {
                     break;
                 }
                 case "field": {
-                    if (currentGroupStack.length > 0) {
-                        const currentGroup = currentGroupStack[currentGroupStack.length - 1]
-                        if (currentGroup.currentRepetitionField === fieldDef.name) {
-                            currentData = {};
-                            currentDataWithHeaders = {};
-                            currentGroup.value.push({ data: currentData, dataWithHeaders: currentDataWithHeaders })
-                        }
-                    }
-
+                    startEntryIfFirst(fieldDef.name);
                     currentData[fieldDef.name] = fieldValue
                     currentDataWithHeaders[`${fieldDef.name}[${fieldId}]`] = fieldValue;
                 } break;
             }
 
         })
+
+        // Close any groups still open when the input ends, innermost first
+        while (currentGroupStack.length > 0) {
+            const lastGroup = currentGroupStack.pop()!;
+            lastGroup.parentDataObj[lastGroup.def.name] = lastGroup.value.map(inst => inst.data);
+            lastGroup.parentDataWithHeaderObj[`${lastGroup.def.name}[${lastGroup.def.id}]`] = lastGroup.value.map(inst => inst.dataWithHeaders);
+        }
 
         return { data: this.fillComponents(msgDef, data), dataWithHeaders }
     }
@@ -531,6 +553,25 @@ export class FixDefinitionParser {
 
         return undefined;
         // const msgParts = msg.split(SOH);
+    }
+
+    /**
+     * Reads a wire message with the definition of another message type. The result is a new
+     * message of that type which holds the fields that both types define, e.g. the start of a
+     * cancel request for an order or for one of its execution reports.
+     */
+    projectMessage(msg: string, targetName: string): FixComplexType | undefined {
+        const targetDef = this.messageMap.get(targetName);
+        if (!targetDef) {
+            return undefined;
+        }
+
+        const fields = msg.split(SOH).filter(field => field !== "" && !!targetDef.getFieldForId(splitField(field)[0]));
+        // The empty field ends a repeating group that is still open.
+        const { data } = this.decodeInternals(targetDef, [...fields, ""]);
+        const ret = targetDef.clone();
+        ret.setValue(data);
+        return ret;
     }
 
     /**

@@ -1,4 +1,6 @@
 
 mark {
     background-color: var(--accent-1) !important;
+    // The accent is the same orange in both themes, so the text on it is dark in both.
+    color: #1e1e1e;
 }

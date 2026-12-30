@@ -197,7 +197,21 @@
         padding: 10px;
         background: var(--shade-375);
         display: flex;
+        // In a narrow pane the buttons go below each other and shorten their text. Without
+        // this the last one, Send, left the pane and could not be reached.
+        flex-wrap: wrap;
+        gap: 8px;
+        flex-shrink: 0;
 
+        .ant-btn {
+            // The usual minimum width of a button, but never wider than the pane.
+            min-width: min(120px, 100%);
+            max-width: 100%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .ant-btn-primary,
         .save-btn {
             margin-left: auto;
         }

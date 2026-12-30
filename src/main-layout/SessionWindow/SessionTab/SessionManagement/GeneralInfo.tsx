@@ -217,8 +217,9 @@ export class GeneralInfo extends React.Component<GeneralInfoProps, GeneralInfoSt
                             this.setState({ hbEnabled: checked })
                             session.enableHB(checked)
                         }} />)}
+                    {/* Saved with the profile, so it can be decided before connecting. */}
                     {this.getFieldValue(getIntlMessage("enable_test_request"), <Switch checked={testRequestEnabled}
-                        disabled={!connected} onChange={(checked) => {
+                        onChange={(checked) => {
                             this.setState({ testRequestEnabled: checked })
                             session.enableTestRequest(checked)
                         }} />)}

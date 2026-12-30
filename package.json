@@ -7,7 +7,7 @@
     "email": "hello@yaalalabs.com"
   },
   "engines": {
-    "node": ">=22.12.0"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "dependencies": {
     "ag-grid-community": "35.2.0",
@@ -29,7 +29,7 @@
     "react-sortable-hoc": "^2.0.0",
     "resize-observer-polyfill": "^1.5.1",
     "rxjs": "^7.1.0",
-    "uuid": "^8.3.2",
+    "uuid": "^11.1.1",
     "vite-plugin-commonjs": "^0.10.4",
     "web-vitals": "^1.0.1",
     "xml-reader": "^2.4.3"
@@ -52,7 +52,7 @@
     "@vitejs/plugin-react-swc": "^3.11.0",
     "concurrently": "^6.3.0",
     "cross-env": "^7.0.3",
-    "electron": "^41.10.7",
+    "electron": "^43.10.1",
     "electron-builder": "^26.16.1",
     "eslint": "^9.9.0",
     "eslint-plugin-react-hooks": "^5.1.0-rc.0",
@@ -69,15 +69,20 @@
     "iconv-corefoundation": "^1.1.7"
   },
   "overrides": {
-    "tar": "^7.5.22",
+    "tar": "^8.2.3",
+    "node-gyp": "^13.2.0",
+    "uuid": "$uuid",
+    "semver@7": "^7.8.6",
+    "minimatch@9": "^11.0.31",
+    "minimatch@10": "^11.0.31",
     "@xmldom/xmldom": "^0.8.15",
     "form-data": "^4.0.6",
     "immutable": "^5.1.9",
     "js-yaml": "^4.3.2",
     "tmp": "^0.2.7",
-    "brace-expansion@1": "1.1.18",
-    "brace-expansion@2": "2.1.4",
-    "brace-expansion@5": "5.0.9"
+    "brace-expansion@1": "1.1.22",
+    "brace-expansion@2": "2.1.8",
+    "brace-expansion@5": "5.1.6"
   },
   "build": {
     "files": [

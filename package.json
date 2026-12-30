@@ -29,7 +29,7 @@
     "react-sortable-hoc": "^2.0.0",
     "resize-observer-polyfill": "^1.5.1",
     "rxjs": "^7.1.0",
-    "uuid": "^8.3.2",
+    "uuid": "^11.1.1",
     "vite-plugin-commonjs": "^0.10.4",
     "web-vitals": "^1.0.1",
     "xml-reader": "^2.4.3"
@@ -71,6 +71,10 @@
   "overrides": {
     "tar": "^8.2.3",
     "node-gyp": "^13.2.0",
+    "uuid": "$uuid",
+    "semver@7": "^7.8.6",
+    "minimatch@9": "^11.0.31",
+    "minimatch@10": "^11.0.31",
     "@xmldom/xmldom": "^0.8.15",
     "form-data": "^4.0.6",
     "immutable": "^5.1.9",
